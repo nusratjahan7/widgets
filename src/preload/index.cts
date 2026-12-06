@@ -17,6 +17,7 @@ import type {
 import type {
   ClipboardHistoryItem,
   ClipboardPanelStatus,
+  PanelKeyInput,
   PanelRecentItem,
   PanelUseRequest,
   KlipySearchResult,
@@ -60,6 +61,7 @@ const CHANNELS = {
   widgetCapture: 'widget:capture',
   panelToggle: 'panel:toggle',
   panelHide: 'panel:hide',
+  panelKeyInput: 'panel:key-input',
   panelDragStart: 'panel:drag-start',
   panelDragMove: 'panel:drag-move',
   panelDragEnd: 'panel:drag-end',
@@ -126,6 +128,7 @@ const api: WidgetApi = {
 
   toggleClipboardPanel: () => ipcRenderer.invoke(CHANNELS.panelToggle) as Promise<void>,
   hideClipboardPanel: () => ipcRenderer.send(CHANNELS.panelHide),
+  onClipboardPanelKey: (callback) => subscribe<PanelKeyInput>(CHANNELS.panelKeyInput, callback),
   startPanelDrag: (screenX, screenY) =>
     ipcRenderer.send(CHANNELS.panelDragStart, screenX, screenY),
   dragPanelTo: (screenX, screenY) => ipcRenderer.send(CHANNELS.panelDragMove, screenX, screenY),

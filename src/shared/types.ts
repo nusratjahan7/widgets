@@ -5,6 +5,7 @@ import type {
   ClipboardPanelStatus,
   PanelRecentItem,
   PanelUseRequest,
+  PanelKeyInput,
   KlipySearchResult,
 } from './clipboard-panel/types.js';
 import type { WidgetId } from './widgets.js';
@@ -169,6 +170,7 @@ export interface WidgetApi {
 
   toggleClipboardPanel(): Promise<void>;
   hideClipboardPanel(): void;
+  onClipboardPanelKey(callback: (input: PanelKeyInput) => void): () => void;
   startPanelDrag(screenX: number, screenY: number): void;
   dragPanelTo(screenX: number, screenY: number): void;
   endPanelDrag(): void;

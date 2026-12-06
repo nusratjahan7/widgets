@@ -34,6 +34,7 @@ export const IPC = {
 
   panelToggle: 'panel:toggle',
   panelHide: 'panel:hide',
+  panelKeyInput: 'panel:key-input',
   panelDragStart: 'panel:drag-start',
   panelDragMove: 'panel:drag-move',
   panelDragEnd: 'panel:drag-end',

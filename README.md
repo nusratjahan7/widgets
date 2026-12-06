@@ -42,19 +42,19 @@ Get the latest installers from
 
 | OS | Download |
 | --- | --- |
-| Linux (Debian/Ubuntu/Mint) | [`.deb`](https://github.com/nusratjahan7/widgets/releases/latest/download/desktop-widgets_1.4.3_amd64.deb) |
-| Linux (any distro) | [`.AppImage`](https://github.com/nusratjahan7/widgets/releases/latest/download/Widgets-1.4.3.AppImage) |
-| Windows | [`.exe installer`](https://github.com/nusratjahan7/widgets/releases/latest/download/Widgets.Setup.1.4.3.exe) |
-| macOS (Apple Silicon) | [`.dmg`](https://github.com/nusratjahan7/widgets/releases/latest/download/Widgets-1.4.3-arm64.dmg) |
+| Linux (Debian/Ubuntu/Mint) | [`.deb`](https://github.com/nusratjahan7/widgets/releases/latest/download/desktop-widgets_1.4.4_amd64.deb) |
+| Linux (any distro) | [`.AppImage`](https://github.com/nusratjahan7/widgets/releases/latest/download/Widgets-1.4.4.AppImage) |
+| Windows | [`.exe installer`](https://github.com/nusratjahan7/widgets/releases/latest/download/Widgets.Setup.1.4.4.exe) |
+| macOS (Apple Silicon) | [`.dmg`](https://github.com/nusratjahan7/widgets/releases/latest/download/Widgets-1.4.4-arm64.dmg) |
 
-These links target the 1.4.3 assets; the [releases page](https://github.com/nusratjahan7/widgets/releases) always lists the newest builds. Releases are built automatically when a `v*` tag is pushed.
+These links target the 1.4.4 assets; the [releases page](https://github.com/nusratjahan7/widgets/releases) always lists the newest builds. Releases are built automatically when a `v*` tag is pushed.
 
 ## Install
 
 ### Linux — `.deb`
 
 ```bash
-sudo apt install ./desktop-widgets_1.4.3_amd64.deb
+sudo apt install ./desktop-widgets_1.4.4_amd64.deb
 ```
 
 The package depends on `libayatana-appindicator3-1` (tray integration), along with the usual Electron libraries. Launch **Widgets** from your app menu (or run `/opt/Widgets/desktop-widgets`). Uninstall with `sudo apt remove desktop-widgets`.
@@ -62,11 +62,11 @@ The package depends on `libayatana-appindicator3-1` (tray integration), along wi
 ### Linux — AppImage
 
 ```bash
-chmod +x Widgets-1.4.3.AppImage
-./Widgets-1.4.3.AppImage
+chmod +x Widgets-1.4.4.AppImage
+./Widgets-1.4.4.AppImage
 ```
 
-If your distro lacks FUSE, run `./Widgets-1.4.3.AppImage --appimage-extract-and-run`.
+If your distro lacks FUSE, run `./Widgets-1.4.4.AppImage --appimage-extract-and-run`.
 
 **Requirements:** Linux X11 (not Wayland) for the true desktop layer. No `wmctrl` or other helper is needed.
 
@@ -119,7 +119,7 @@ A Win+V-style frameless panel (about 420×460) that opens near the cursor and hi
 
 > **GIFs are powered by Klipy.** Get a free test key at [partner.klipy.com/api-keys](https://partner.klipy.com/api-keys) and paste it in **Settings → Clipboard**. The key is stored locally in `settings.json`. Klipy replaced Tenor, which Google discontinued on June 30, 2026.
 
-- Launch/toggle with `desktop-widgets --toggle` (installed) or `./Widgets-1.4.3.AppImage --toggle`. A second launch toggles the running instance; launching with the flag when the app is not running starts it as usual and opens the panel.
+- Launch/toggle with `desktop-widgets --toggle` (installed) or `./Widgets-1.4.4.AppImage --toggle`. A second launch toggles the running instance; launching with the flag when the app is not running starts it as usual and opens the panel.
 - Bind it to **Super+V**:
   - **GNOME**: Settings → Keyboard → Custom Shortcuts → add `desktop-widgets --toggle` on Super+V, then disable the existing “Toggle message tray” Super+V binding.
   - **KDE**: System Settings → Shortcuts → Custom → add the same command, then disable KDE's built-in clipboard Super+V action.
@@ -127,11 +127,12 @@ A Win+V-style frameless panel (about 420×460) that opens near the cursor and hi
   - X11 paste: `xdotool` (pulled in by the deb; `sudo apt install xdotool` for AppImage/dev)
   - Wayland watching: `sudo apt install wl-clipboard` (provides `wl-paste`)
   - Wayland paste: `wtype` or `ydotool`
-- On Linux the panel is an EWMH notification window, so it stays out of the dock/taskbar and Alt+Tab. It is also deliberately non-focusable: focusing it makes the app the active window, and a Cinnamon dock or panel using intelligent hiding (Plank, auto-hidden panels) reveals itself whenever the active app has no window overlapping it. Because the window you were in keeps focus, `xdotool` sends Ctrl+V to the right place without refocusing.
+- On Linux the panel is an EWMH notification window, so it stays out of the dock/taskbar and Alt+Tab. It opens **non-focusable** and shows with `showInactive()`: focusing it makes the app the active window, and a Cinnamon dock or panel using intelligent hiding (Plank, auto-hidden panels) reveals itself whenever the active app has no window overlapping it. Because the window you were in keeps focus, `xdotool` sends Ctrl+V to the right place without refocusing. Browsing tabs, categories, and items with the mouse never activates the app.
+- A non-focusable Linux window cannot receive keystrokes, so the search works differently there: while the panel is open, keys are captured in the main process (`globalShortcut`) and forwarded to the panel over IPC. Because the grab consumes them, letters type into the query instead of leaking into the app behind, and the focused app plus the dock stay as they were. Capture is released when the panel hides.
 - On macOS and Windows the panel takes focus for search and keyboard navigation.
 - Clipboard watching polls every 500 ms on X11. On Wayland it uses `wl-paste --watch` when available and falls back to polling. History keeps the 50 newest text/image items, skips duplicates, and supports pin, delete, and clear all.
 - History is local: `~/.config/Widgets/clipboard-panel.json` plus the `clipboard-panel-media/` folder for image entries. Turn off **Watch clipboard history** in Settings → Clipboard to stop recording; **Clear history** deletes it. Entries tagged by password managers (`x-kde-passwordManagerHint`) are skipped.
-- Keyboard (macOS/Windows, where the panel takes focus): arrows move the selection, Enter copies the selected item, Tab/Shift+Tab switch tabs, and Esc clears a search or closes the panel. On Linux the panel never takes focus, so use the mouse and the close button.
+- Keyboard: arrows move the selection, Enter copies the selected item, Tab/Shift+Tab switch tabs, and Esc clears a search or closes the panel. The search field is on every tab except Clipboard history (Recent, Emoji, GIF, Kaomoji, Symbols). On macOS/Windows the panel focuses normally when shown; on Linux click the search field first to start capturing keys.
 
 ## Settings window
 

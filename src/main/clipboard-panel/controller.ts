@@ -16,6 +16,7 @@ import { setPanelWindow, sendToPanel } from './bridge.js';
 import * as history from './history.js';
 import * as recents from './recents.js';
 import { hashBytes, hashText } from './hash.js';
+import { PanelKeyCapture } from './keyCapture.js';
 import { ClipboardWatcher } from './watcher.js';
 import { detectPasteTool, pasteInto, pasteTool } from './paster.js';
 
@@ -56,6 +57,7 @@ export class ClipboardPanelController {
   private pasting = false;
   private started = false;
   private drag: { origin: { x: number; y: number }; start: { x: number; y: number } } | null = null;
+  private readonly keyCapture = new PanelKeyCapture();
 
   constructor(settings: ClipboardPanelSettings) {
     this.settings = settings;
@@ -115,8 +117,10 @@ export class ClipboardPanelController {
     if (ON_LINUX) {
       // Never activate the panel. `show()`/`focus()` make the Widgets process the
       // active application, which makes Cinnamon docks (Plank intellihide, auto-
-      // hidden panels) pop up because no app window overlaps them.
+      // hidden panels) pop up because no app window overlaps them. Keystrokes
+      // for the search field are captured in the main process instead.
       win.showInactive();
+      this.startKeyCapture();
     } else {
       win.show();
       win.focus();
@@ -130,8 +134,29 @@ export class ClipboardPanelController {
   hide(): void {
     this.lastHiddenAt = Date.now();
     this.drag = null;
+    this.keyCapture.stop();
     const win = this.win;
-    if (win && !win.isDestroyed() && win.isVisible()) win.hide();
+    if (!win || win.isDestroyed()) return;
+    if (win.isVisible()) win.hide();
+  }
+
+  /**
+   * Starts Linux keyboard capture for the search field while the panel is open.
+   * The panel window is never focusable, so keys are read here instead and
+   * forwarded to the renderer; this also consumes them so they do not land in
+   * the app behind. Released by `hide()` / `stop()`. No-op on macOS and Windows,
+   * where the focused panel receives keys normally.
+   */
+  private startKeyCapture(): void {
+    if (!ON_LINUX) return;
+    this.keyCapture.start({
+      input: (text) => sendToPanel(IPC.panelKeyInput, { type: 'input', text }),
+      backspace: () => sendToPanel(IPC.panelKeyInput, { type: 'backspace' }),
+      enter: () => sendToPanel(IPC.panelKeyInput, { type: 'enter' }),
+      escape: () => sendToPanel(IPC.panelKeyInput, { type: 'escape' }),
+      tab: (shift) => sendToPanel(IPC.panelKeyInput, { type: 'tab', shift }),
+      move: (direction) => sendToPanel(IPC.panelKeyInput, { type: 'move', direction }),
+    }, () => this.isVisible());
   }
 
   beginDrag(screenX: number, screenY: number): void {
@@ -249,6 +274,7 @@ export class ClipboardPanelController {
   stop(): void {
     this.watcher.stop();
     this.drag = null;
+    this.keyCapture.stop();
     const win = this.win;
     this.win = null;
     setPanelWindow(null);
@@ -364,7 +390,9 @@ export class ClipboardPanelController {
       type: PANEL_WINDOW_TYPE,
       // On Linux, never take keyboard focus: focusing makes this app the active
       // window and reveals Cinnamon's auto-hidden dock/panel. The target window
-      // therefore keeps focus and Ctrl+V lands in the right place.
+      // therefore keeps focus and Ctrl+V lands in the right place. Keystrokes
+      // for the search field are captured in the main process instead (see
+      // keyCapture.ts), because a non-focusable window cannot receive them.
       focusable: !ON_LINUX,
       alwaysOnTop: true,
       acceptFirstMouse: true,

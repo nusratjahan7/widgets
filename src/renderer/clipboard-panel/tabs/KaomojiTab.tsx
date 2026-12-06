@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { PanelUseRequest } from '../../../shared/clipboard-panel/types';
 import { CategoryPills } from '../CategoryPills';
 import data from '../data/kaomoji.json';
@@ -10,64 +10,105 @@ interface Group {
   items: string[];
 }
 
+interface DisplayItem {
+  value: string;
+  label: string;
+}
+
 const groups = (data as { groups: Group[] }).groups;
 
 interface KaomojiTabProps {
+  query: string;
   onUse(request: PanelUseRequest): void;
 }
 
-export function KaomojiTab({ onUse }: KaomojiTabProps) {
+export function KaomojiTab({ query, onUse }: KaomojiTabProps) {
   const [category, setCategory] = useState(0);
   const group = groups[category];
-  const items = group?.items ?? [];
+  const searching = query.trim().length > 0;
+
+  const display = useMemo<DisplayItem[]>(() => {
+    if (!searching) {
+      return (group?.items ?? []).map((value) => ({ value, label: group?.label ?? 'Kaomoji' }));
+    }
+
+    const needle = query.trim().toLowerCase();
+    const results: DisplayItem[] = [];
+    for (const candidate of groups) {
+      const groupMatch =
+        candidate.label.toLowerCase().includes(needle) ||
+        candidate.id.toLowerCase().includes(needle);
+      for (const value of candidate.items) {
+        if (groupMatch || value.toLowerCase().includes(needle)) {
+          results.push({ value, label: candidate.label });
+        }
+      }
+    }
+    return results;
+  }, [searching, query, group]);
 
   const { active, setActive, containerRef } = useGridNav({
-    count: items.length,
+    count: display.length,
     onActivate: (index) => {
-      const value = items[index];
-      if (!value) return;
-      onUse({ source: 'kaomoji', value, label: group?.label ?? 'Kaomoji' });
+      const item = display[index];
+      if (!item) return;
+      onUse({ source: 'kaomoji', value: item.value, label: item.label });
     },
   });
 
   useEffect(() => {
     setActive(0);
-  }, [category, setActive]);
+  }, [category, query, setActive]);
 
   return (
     <>
       <div className="cp-head">
-        <span className="cp-title">{group?.label ?? 'Kaomoji'}</span>
-        <span className="cp-count">{items.length} faces</span>
+        <span className="cp-title">
+          {searching ? 'Kaomoji results' : (group?.label ?? 'Kaomoji')}
+        </span>
+        <span className="cp-count">{display.length} faces</span>
       </div>
 
-      <CategoryPills
-        items={groups}
-        active={category}
-        label="Kaomoji categories"
-        onSelect={setCategory}
-      />
+      {!searching && (
+        <CategoryPills
+          items={groups}
+          active={category}
+          label="Kaomoji categories"
+          onSelect={setCategory}
+        />
+      )}
 
       <div className="cp-scroll">
-        <div ref={containerRef} className="cp-grid cp-grid-kaomoji">
-          {items.map((value, index) => (
-            <button
-              key={`${value}:${index}`}
-              type="button"
-              className="cp-cell cp-kaomoji"
-              data-cp-index={index}
-              data-active={index === active}
-              title={value}
-              onClick={() => onUse({ source: 'kaomoji', value, label: group?.label ?? 'Kaomoji' })}
-            >
-              {value}
-            </button>
-          ))}
-        </div>
+        {display.length === 0 ? (
+          <div className="cp-empty">
+            <span className="cp-empty-title">No kaomoji found</span>
+            <span className="cp-empty-body">
+              Try a mood like &ldquo;happy&rdquo;, &ldquo;sad&rdquo;, or &ldquo;love&rdquo;.
+            </span>
+          </div>
+        ) : (
+          <div ref={containerRef} className="cp-grid cp-grid-kaomoji">
+            {display.map((item, index) => (
+              <button
+                key={`${item.value}:${index}`}
+                type="button"
+                className="cp-cell cp-kaomoji"
+                data-cp-index={index}
+                data-active={index === active}
+                title={item.value}
+                onClick={() =>
+                  onUse({ source: 'kaomoji', value: item.value, label: item.label })
+                }
+              >
+                {item.value}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="cp-footer">
-        <span>Grouped by mood</span>
+        <span>{searching ? 'Search results' : 'Grouped by mood'}</span>
         <span>Enter to copy</span>
       </div>
     </>

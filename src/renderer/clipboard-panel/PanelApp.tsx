@@ -11,6 +11,22 @@ import { usePanelData } from './usePanelData';
 
 const TAB_ORDER = PANEL_TABS.map((item) => item.id);
 
+const ARROW_KEYS = {
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+} as const;
+
+const SEARCH_PLACEHOLDER: Record<PanelTab, string> = {
+  recent: 'Search recent',
+  emoji: 'Search emoji',
+  gif: 'Search KLIPY',
+  kaomoji: 'Search kaomoji',
+  symbols: 'Search symbols',
+  history: 'Search clipboard',
+};
+
 function SearchIcon() {
   return (
     <svg
@@ -38,6 +54,16 @@ export function PanelApp() {
     void window.widgets.useClipboardPanelItem(request);
   }, []);
 
+  const canSearch = tab !== 'history';
+
+  // On Linux the panel window is never focusable (focusing it would reveal a
+  // Cinnamon dock with intelligent hiding), so keystrokes for the search are
+  // captured in the main process and forwarded here. It captures while the panel
+  // is open, so typing simply works. On macOS/Windows the input keeps real focus.
+  const focusSearch = useCallback(() => {
+    searchRef.current?.focus();
+  }, []);
+
   const changeTab = useCallback((next: PanelTab) => {
     setTab(next);
     setQuery('');
@@ -47,11 +73,34 @@ export function PanelApp() {
     return window.widgets.onClipboardPanelShown(() => setQuery(''));
   }, []);
 
+  // Keys captured in the main process while the panel is open (Linux only).
   useEffect(() => {
-    if (tab !== 'emoji' && tab !== 'gif') return;
-    const frame = requestAnimationFrame(() => searchRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [tab]);
+    return window.widgets.onClipboardPanelKey((input) => {
+      if (input.type === 'input') {
+        setQuery((current) => (current + input.text).slice(0, 100));
+        return;
+      }
+      if (input.type === 'backspace') {
+        setQuery((current) => current.slice(0, -1));
+        return;
+      }
+
+      // Escape, Enter, Tab and the arrows are handled by the existing keydown
+      // listeners (tab switching, grid navigation, copy, close).
+      if (input.type === 'tab') {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: input.shift }));
+        return;
+      }
+
+      const key =
+        input.type === 'escape'
+          ? 'Escape'
+          : input.type === 'enter'
+            ? 'Enter'
+            : ARROW_KEYS[input.direction];
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    });
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -88,15 +137,16 @@ export function PanelApp() {
         <Tabs tab={tab} onChange={changeTab} />
 
         <div className="cp-body">
-          {(tab === 'emoji' || tab === 'gif') && (
+          {canSearch && (
             <div className="cp-search">
               <SearchIcon />
               <input
                 ref={searchRef}
                 value={query}
                 spellCheck={false}
-                aria-label={tab === 'emoji' ? 'Search emoji' : 'Search KLIPY'}
-                placeholder={tab === 'emoji' ? 'Search emoji' : 'Search KLIPY'}
+                aria-label={SEARCH_PLACEHOLDER[tab]}
+                placeholder={SEARCH_PLACEHOLDER[tab]}
+                onPointerDown={focusSearch}
                 onChange={(event) => setQuery(event.target.value)}
               />
               {query && (
@@ -106,7 +156,7 @@ export function PanelApp() {
                   aria-label="Clear search"
                   onClick={() => {
                     setQuery('');
-                    searchRef.current?.focus();
+                    focusSearch();
                   }}
                 >
                   ×
@@ -115,11 +165,11 @@ export function PanelApp() {
             </div>
           )}
 
-          {tab === 'recent' && <RecentTab recents={recents} onUse={useItem} />}
+          {tab === 'recent' && <RecentTab recents={recents} query={query} onUse={useItem} />}
           {tab === 'emoji' && <EmojiTab query={query} onUse={useItem} />}
           {tab === 'gif' && <GifTab query={query} onUse={useItem} />}
-          {tab === 'kaomoji' && <KaomojiTab onUse={useItem} />}
-          {tab === 'symbols' && <SymbolsTab onUse={useItem} />}
+          {tab === 'kaomoji' && <KaomojiTab query={query} onUse={useItem} />}
+          {tab === 'symbols' && <SymbolsTab query={query} onUse={useItem} />}
           {tab === 'history' && (
             <HistoryTab
               history={history}

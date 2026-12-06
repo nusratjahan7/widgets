@@ -36,6 +36,19 @@ export type PanelUseRequest =
   | { source: 'gif'; url: string; label?: string }
   | { source: 'history'; id: string };
 
+/**
+ * A key captured in the main process and forwarded to the panel. Linux-only:
+ * the panel window is never focusable, so its search field cannot receive
+ * keystrokes directly (see main/clipboard-panel/keyCapture.ts).
+ */
+export type PanelKeyInput =
+  | { type: 'input'; text: string }
+  | { type: 'backspace' }
+  | { type: 'enter' }
+  | { type: 'escape' }
+  | { type: 'tab'; shift: boolean }
+  | { type: 'move'; direction: 'up' | 'down' | 'left' | 'right' };
+
 export interface KlipyResult {
   id: string;
   title: string;

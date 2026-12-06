@@ -3,6 +3,7 @@ import type { PanelRecentItem, PanelUseRequest } from '../../../shared/clipboard
 
 interface RecentTabProps {
   recents: PanelRecentItem[];
+  query: string;
   onUse(request: PanelUseRequest): void;
 }
 
@@ -29,21 +30,38 @@ function activateItem(item: PanelRecentItem, onUse: (request: PanelUseRequest) =
   onUse({ source: item.kind, value: item.value, label: item.label });
 }
 
-export function RecentTab({ recents, onUse }: RecentTabProps) {
+export function RecentTab({ recents, query, onUse }: RecentTabProps) {
+  const needle = query.trim().toLowerCase();
+  const searching = needle.length > 0;
+
+  const visible = useMemo<PanelRecentItem[]>(() => {
+    if (!searching) return recents;
+    return recents.filter(
+      (item) =>
+        item.label.toLowerCase().includes(needle) ||
+        item.value.toLowerCase().includes(needle) ||
+        item.kind.includes(needle),
+    );
+  }, [recents, needle, searching]);
+
   const sections = useMemo<Section[]>(() => {
     let start = 0;
     return SECTION_ORDER.flatMap((definition): Section[] => {
-      const items = recents.filter((item) => item.kind === definition.kind);
+      const items = visible.filter((item) => item.kind === definition.kind);
       if (items.length === 0) return [];
       const section: Section = { ...definition, items, start };
       start += items.length;
       return [section];
     });
-  }, [recents]);
+  }, [visible]);
 
   const items = useMemo(() => sections.flatMap((section) => section.items), [sections]);
   const [active, setActive] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setActive(0);
+  }, [needle]);
 
   useEffect(() => {
     if (active < items.length) return;
@@ -115,16 +133,22 @@ export function RecentTab({ recents, onUse }: RecentTabProps) {
   return (
     <>
       <div className="cp-head">
-        <span className="cp-title">Recent</span>
-        <span className="cp-count">{recents.length}/30 used</span>
+        <span className="cp-title">{searching ? 'Recent results' : 'Recent'}</span>
+        <span className="cp-count">
+          {searching ? `${items.length} results` : `${recents.length}/30 used`}
+        </span>
       </div>
 
       <div className="cp-scroll cp-scroll-recent">
         {items.length === 0 ? (
           <div className="cp-empty">
-            <span className="cp-empty-title">Nothing here</span>
+            <span className="cp-empty-title">
+              {searching ? 'No recent matches' : 'Nothing here'}
+            </span>
             <span className="cp-empty-body">
-              You&rsquo;ll see the emoji, symbols, kaomoji, and GIFs you use most recently here.
+              {searching
+                ? 'Try a different word, or clear the search to see everything you used recently.'
+                : 'You\u2019ll see the emoji, symbols, kaomoji, and GIFs you use most recently here.'}
             </span>
           </div>
         ) : (
