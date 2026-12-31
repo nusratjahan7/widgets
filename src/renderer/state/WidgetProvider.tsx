@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { SystemStats, WeatherSnapshot, WidgetContext } from '../../shared/types';
-import type { WidgetId } from '../../shared/widgets';
+import type { WidgetKind } from '../../shared/widgets';
 import { applyTheme } from '../lib/theme';
 
 export interface PreviewSize {
@@ -26,13 +26,20 @@ interface WidgetStateValue {
 const WidgetStateContext = createContext<WidgetStateValue | null>(null);
 
 interface WidgetProviderProps {
-  id: WidgetId;
+  id: string;
+  kind: WidgetKind;
   context?: WidgetContext;
   previewSize?: PreviewSize;
   children: ReactNode;
 }
 
-export function WidgetProvider({ id, context: externalContext, previewSize, children }: WidgetProviderProps) {
+export function WidgetProvider({
+  id,
+  kind,
+  context: externalContext,
+  previewSize,
+  children,
+}: WidgetProviderProps) {
   const [internalContext, setInternalContext] = useState<WidgetContext | null>(null);
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
@@ -69,7 +76,7 @@ export function WidgetProvider({ id, context: externalContext, previewSize, chil
       })
       .catch(() => {});
 
-    if (id === 'weather') {
+    if (kind === 'weather') {
       bridge
         .getWeather()
         .then((next) => {
@@ -86,7 +93,7 @@ export function WidgetProvider({ id, context: externalContext, previewSize, chil
       offStats();
       offWeather();
     };
-  }, [id]);
+  }, [id, kind]);
 
   useEffect(() => {
     if (context) applyTheme(context.theme, context.resolvedTheme);

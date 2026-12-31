@@ -32,6 +32,13 @@ export const IPC = {
   widgetReload: 'widget:reload',
   widgetBackdrop: 'widget:backdrop',
   backdropChanged: 'widget:backdrop-changed',
+  photoAdd: 'photo:add',
+  photoDuplicate: 'photo:duplicate',
+  photoRemove: 'photo:remove',
+  photoReorder: 'photo:reorder',
+  photoUpdate: 'photo:update',
+  photoPick: 'photo:pick',
+  photoImport: 'photo:import',
 
   panelToggle: 'panel:toggle',
   panelHide: 'panel:hide',

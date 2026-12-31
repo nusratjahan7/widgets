@@ -20,7 +20,7 @@ export function WidgetRow({ id, title, enabled, snapshot, controller, onCustomiz
         <p className="settings-help">{enabled ? 'On desktop' : 'Hidden'}</p>
       </div>
 
-      <WidgetPreview id={id} enabled={enabled} snapshot={snapshot} />
+      <WidgetPreview kind={id} instanceId={id} enabled={enabled} snapshot={snapshot} />
 
       <button type="button" className="settings-btn" onClick={() => onCustomize(id)}>
         Customize

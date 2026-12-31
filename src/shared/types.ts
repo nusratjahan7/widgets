@@ -9,7 +9,8 @@ import type {
   PanelKeyInput,
   KlipySearchResult,
 } from './clipboard-panel/types.js';
-import type { WidgetId } from './widgets.js';
+import type { PhotoItem, PhotoWidgetState } from './photo/types.js';
+import type { WidgetId, WidgetKind } from './widgets.js';
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 export type ResolvedTheme = 'dark' | 'light';
@@ -58,6 +59,7 @@ export type Settings = {
   weather: WeatherSettings;
   clipboardPanel: ClipboardPanelSettings;
   widgets: Partial<Record<WidgetId, WidgetState>>;
+  photoWidgets: PhotoWidgetState[];
 };
 
 export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
@@ -107,7 +109,8 @@ export interface WeatherSnapshot {
 }
 
 export interface WidgetContext {
-  id: WidgetId;
+  id: string;
+  kind: WidgetKind;
   theme: ThemeSettings;
   resolvedTheme: ResolvedTheme;
   /** Effective lock: the global setting OR this widget's own toggle. */
@@ -116,6 +119,7 @@ export interface WidgetContext {
   glass: GlassSettings;
   weather: WeatherSettings;
   config: WidgetConfig;
+  photos?: PhotoItem[];
 }
 
 export interface Appearance {
@@ -163,6 +167,21 @@ export interface WidgetUpdateResult {
   snapshot: SettingsSnapshot;
 }
 
+export interface PhotoWidgetUpdate {
+  id: string;
+  config?: Partial<WidgetConfig>;
+  size?: { width: number; height: number };
+  images?: PhotoItem[];
+  visible?: boolean;
+}
+
+export interface PhotoImportResult {
+  snapshot: SettingsSnapshot;
+  added: number;
+  failed: number;
+  error?: string;
+}
+
 /** The API exposed to every renderer through the preload bridge. */
 export interface WidgetApi {
   getContext(): Promise<WidgetContext>;
@@ -195,7 +214,15 @@ export interface WidgetApi {
   updateWidget(update: WidgetUpdate): Promise<WidgetUpdateResult>;
   resetWidgets(id?: WidgetId): Promise<SettingsSnapshot>;
   reloadWidgets(): Promise<void>;
-  getWidgetBackdrop(id?: WidgetId): Promise<GlassBackdrop | null>;
+  addPhotoWidget(): Promise<SettingsSnapshot>;
+  duplicatePhotoWidget(instanceId: string): Promise<SettingsSnapshot>;
+  removePhotoWidget(instanceId: string): Promise<SettingsSnapshot>;
+  reorderPhotoWidgets(ids: string[]): Promise<SettingsSnapshot>;
+  updatePhotoWidget(update: PhotoWidgetUpdate): Promise<WidgetUpdateResult>;
+  pickPhotoImages(instanceId: string): Promise<PhotoImportResult>;
+  importPhotoFiles(instanceId: string, paths: string[]): Promise<PhotoImportResult>;
+  getPathForFile(file: File): string;
+  getWidgetBackdrop(id?: string): Promise<GlassBackdrop | null>;
   onBackdropChange(callback: () => void): () => void;
   openSettings(): Promise<void>;
   quitApp(): Promise<void>;

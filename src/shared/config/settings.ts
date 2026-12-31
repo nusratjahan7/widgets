@@ -1,5 +1,14 @@
 import type { Settings, ThemeMode, WidgetBounds, WidgetState } from '../types.js';
 import type { ClipboardPanelSettings } from '../clipboard-panel/types.js';
+import { clampCrop } from '../photo/crop.js';
+import {
+  PHOTO_LIMITS,
+  PHOTO_WIDGET_ID,
+  isPhotoWidgetId,
+  isValidPhotoImageId,
+  type PhotoItem,
+  type PhotoWidgetState,
+} from '../photo/types.js';
 import { WIDGETS, WIDGET_IDS, type WidgetId } from '../widgets.js';
 import { DEFAULT_GLASS, GLASS_LIMITS, isGlobalBackground } from './common.js';
 import { defaultConfig, isHexColor, isRecord, sanitizeConfig } from './values.js';
@@ -21,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weather: { city: '', latitude: null, longitude: null, units: 'metric' },
   clipboardPanel: CLIPBOARD_PANEL_DEFAULTS,
   widgets: {},
+  photoWidgets: [],
 };
 
 const MODES: ThemeMode[] = ['dark', 'light', 'system'];
@@ -52,6 +62,51 @@ export function sanitizeWidgetState(id: WidgetId, raw: unknown): WidgetState | u
 
 export function defaultWidgetState(id: WidgetId, bounds: WidgetBounds, visible = true): WidgetState {
   return { ...bounds, visible, config: defaultConfig(WIDGETS[id].config) };
+}
+
+function sanitizePhotoItem(raw: unknown): PhotoItem | null {
+  if (!isRecord(raw)) return null;
+  if (!isValidPhotoImageId(raw.imageId)) return null;
+  return { imageId: raw.imageId, crop: clampCrop(raw.crop) };
+}
+
+export function sanitizePhotoWidget(raw: unknown): PhotoWidgetState | undefined {
+  if (!isRecord(raw)) return undefined;
+  if (!isPhotoWidgetId(raw.id)) return undefined;
+
+  const { x, y, width, height } = raw;
+  if (!finite(x) || !finite(y) || !finite(width) || !finite(height)) return undefined;
+
+  const definition = WIDGETS[PHOTO_WIDGET_ID];
+  const sourceImages = Array.isArray(raw.images) ? raw.images : [];
+  const images = sourceImages
+    .slice(0, PHOTO_LIMITS.maxImagesPerWidget)
+    .map(sanitizePhotoItem)
+    .filter((item): item is PhotoItem => item !== null);
+
+  return {
+    id: raw.id,
+    x,
+    y,
+    width: Math.max(definition.minWidth, Math.round(width)),
+    height: Math.max(definition.minHeight, Math.round(height)),
+    visible: raw.visible !== false,
+    config: sanitizeConfig(definition.config, raw.config),
+    images,
+  };
+}
+
+export function sanitizePhotoWidgets(raw: unknown): PhotoWidgetState[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: PhotoWidgetState[] = [];
+  for (const entry of raw) {
+    const state = sanitizePhotoWidget(entry);
+    if (!state || seen.has(state.id)) continue;
+    seen.add(state.id);
+    result.push(state);
+  }
+  return result;
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -105,5 +160,6 @@ export function sanitizeSettings(raw: unknown): Settings {
           : '',
     },
     widgets: nextWidgets,
+    photoWidgets: sanitizePhotoWidgets(source.photoWidgets),
   };
 }

@@ -1,9 +1,11 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { IpcChannels } from '../shared/ipc.js';
 import type {
   Appearance,
   CityResult,
   GlassBackdrop,
+  PhotoImportResult,
+  PhotoWidgetUpdate,
   Reminder,
   SettingsPatch,
   SettingsSnapshot,
@@ -61,6 +63,13 @@ const CHANNELS = {
   widgetReload: 'widget:reload',
   widgetBackdrop: 'widget:backdrop',
   backdropChanged: 'widget:backdrop-changed',
+  photoAdd: 'photo:add',
+  photoDuplicate: 'photo:duplicate',
+  photoRemove: 'photo:remove',
+  photoReorder: 'photo:reorder',
+  photoUpdate: 'photo:update',
+  photoPick: 'photo:pick',
+  photoImport: 'photo:import',
   panelToggle: 'panel:toggle',
   panelHide: 'panel:hide',
   panelKeyInput: 'panel:key-input',
@@ -123,7 +132,21 @@ const api: WidgetApi = {
   resetWidgets: (id?: WidgetId) =>
     ipcRenderer.invoke(CHANNELS.widgetReset, id ? { id } : {}) as Promise<SettingsSnapshot>,
   reloadWidgets: () => ipcRenderer.invoke(CHANNELS.widgetReload) as Promise<void>,
-  getWidgetBackdrop: (id) =>
+  addPhotoWidget: () => ipcRenderer.invoke(CHANNELS.photoAdd) as Promise<SettingsSnapshot>,
+  duplicatePhotoWidget: (instanceId: string) =>
+    ipcRenderer.invoke(CHANNELS.photoDuplicate, instanceId) as Promise<SettingsSnapshot>,
+  removePhotoWidget: (instanceId: string) =>
+    ipcRenderer.invoke(CHANNELS.photoRemove, instanceId) as Promise<SettingsSnapshot>,
+  reorderPhotoWidgets: (ids: string[]) =>
+    ipcRenderer.invoke(CHANNELS.photoReorder, ids) as Promise<SettingsSnapshot>,
+  updatePhotoWidget: (update: PhotoWidgetUpdate) =>
+    ipcRenderer.invoke(CHANNELS.photoUpdate, update) as Promise<WidgetUpdateResult>,
+  pickPhotoImages: (instanceId: string) =>
+    ipcRenderer.invoke(CHANNELS.photoPick, instanceId) as Promise<PhotoImportResult>,
+  importPhotoFiles: (instanceId: string, paths: string[]) =>
+    ipcRenderer.invoke(CHANNELS.photoImport, { id: instanceId, paths }) as Promise<PhotoImportResult>,
+  getPathForFile: (file: File) => webUtils.getPathForFile(file),
+  getWidgetBackdrop: (id?: string) =>
     ipcRenderer.invoke(CHANNELS.widgetBackdrop, id) as Promise<GlassBackdrop | null>,
   onBackdropChange: (callback) => subscribe<number>(CHANNELS.backdropChanged, () => callback()),
   openSettings: () => ipcRenderer.invoke(CHANNELS.settingsOpen) as Promise<void>,

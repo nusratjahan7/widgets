@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { SettingsPatch, SettingsSnapshot, WidgetUpdate, WidgetUpdateResult } from '../../shared/types';
+import type {
+  PhotoImportResult,
+  PhotoWidgetUpdate,
+  SettingsPatch,
+  SettingsSnapshot,
+  WidgetUpdate,
+  WidgetUpdateResult,
+} from '../../shared/types';
 import type { WidgetId } from '../../shared/widgets';
 import { applyTheme } from '../lib/theme';
 
@@ -9,6 +16,13 @@ export interface SettingsController {
   toggle(id: WidgetId, enabled: boolean): Promise<void>;
   update(update: WidgetUpdate): Promise<WidgetUpdateResult>;
   reset(id?: WidgetId): Promise<void>;
+  addPhotoWidget(): Promise<void>;
+  duplicatePhotoWidget(instanceId: string): Promise<void>;
+  removePhotoWidget(instanceId: string): Promise<void>;
+  reorderPhotoWidgets(ids: string[]): Promise<void>;
+  updatePhotoWidget(update: PhotoWidgetUpdate): Promise<WidgetUpdateResult>;
+  pickPhotoImages(instanceId: string): Promise<PhotoImportResult>;
+  importPhotoFiles(instanceId: string, paths: string[]): Promise<PhotoImportResult>;
 }
 
 export function useSettings(): SettingsController {
@@ -53,5 +67,52 @@ export function useSettings(): SettingsController {
     setSnapshot(await window.widgets.resetWidgets(id));
   }, []);
 
-  return { snapshot, setSettings, toggle, update, reset };
+  const addPhotoWidget = useCallback(async () => {
+    setSnapshot(await window.widgets.addPhotoWidget());
+  }, []);
+
+  const duplicatePhotoWidget = useCallback(async (instanceId: string) => {
+    setSnapshot(await window.widgets.duplicatePhotoWidget(instanceId));
+  }, []);
+
+  const removePhotoWidget = useCallback(async (instanceId: string) => {
+    setSnapshot(await window.widgets.removePhotoWidget(instanceId));
+  }, []);
+
+  const reorderPhotoWidgets = useCallback(async (ids: string[]) => {
+    setSnapshot(await window.widgets.reorderPhotoWidgets(ids));
+  }, []);
+
+  const updatePhotoWidget = useCallback(async (payload: PhotoWidgetUpdate) => {
+    const result = await window.widgets.updatePhotoWidget(payload);
+    setSnapshot(result.snapshot);
+    return result;
+  }, []);
+
+  const pickPhotoImages = useCallback(async (instanceId: string) => {
+    const result = await window.widgets.pickPhotoImages(instanceId);
+    setSnapshot(result.snapshot);
+    return result;
+  }, []);
+
+  const importPhotoFiles = useCallback(async (instanceId: string, paths: string[]) => {
+    const result = await window.widgets.importPhotoFiles(instanceId, paths);
+    setSnapshot(result.snapshot);
+    return result;
+  }, []);
+
+  return {
+    snapshot,
+    setSettings,
+    toggle,
+    update,
+    reset,
+    addPhotoWidget,
+    duplicatePhotoWidget,
+    removePhotoWidget,
+    reorderPhotoWidgets,
+    updatePhotoWidget,
+    pickPhotoImages,
+    importPhotoFiles,
+  };
 }

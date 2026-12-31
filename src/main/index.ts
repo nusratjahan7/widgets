@@ -1,4 +1,4 @@
-import { app, ipcMain, nativeTheme, powerMonitor, screen } from 'electron';
+import { app, dialog, ipcMain, nativeTheme, powerMonitor, screen, type IpcMainInvokeEvent } from 'electron';
 import {
   GLASS_LIMITS,
   isGlobalBackground,
@@ -8,7 +8,8 @@ import {
 } from '../shared/config/index.js';
 import { IPC } from '../shared/ipc.js';
 import { PANEL_LIMITS } from '../shared/clipboard-panel/types.js';
-import type { ThemeSettings, WidgetUpdateResult } from '../shared/types.js';
+import { isPhotoWidgetId } from '../shared/photo/types.js';
+import type { PhotoImportResult, ThemeSettings, WidgetUpdateResult } from '../shared/types.js';
 import { WIDGET_IDS, isWidgetId } from '../shared/widgets.js';
 import { AUTOSTART_HIDDEN_FLAG, applyAutostart } from './autolaunch.js';
 import { openCityEditor } from './cityEditor.js';
@@ -36,6 +37,23 @@ import { deleteReminder, listReminders, saveReminder } from './reminders.js';
 import { openReminderEditor } from './reminderEditor.js';
 import { checkReminders, startReminderScheduler } from './reminderScheduler.js';
 import { sampleSystemStats } from './systemStats.js';
+import { startBatteryWatch, stopBatteryWatch } from './battery.js';
+import {
+  importPhotoFiles,
+  registerPhotoMediaScheme,
+  servePhotoMedia,
+} from './photo/media.js';
+import {
+  addPhotoWidget,
+  appendPhotoImages,
+  duplicatePhotoWidget,
+  getPhotoWidget,
+  listPhotoWidgets,
+  reconcilePhotoMedia,
+  removePhotoWidget,
+  reorderPhotoWidgets,
+  updatePhotoWidget,
+} from './photo/instances.js';
 import { initTheme, setAccent, setThemeMode } from './theme.js';
 import { createTray, destroyTray, refreshTray } from './tray.js';
 import { ensureWeatherDefaults, getWeather, setWeatherCity } from './weather.js';
@@ -46,6 +64,42 @@ const VALID_MODES: ThemeSettings['mode'][] = ['dark', 'light', 'system'];
 let clipboardPanel: ClipboardPanelController | null = null;
 
 registerPanelMediaScheme();
+registerPhotoMediaScheme();
+
+const PHOTO_FILTERS = [{ name: 'Images (PNG, JPEG)', extensions: ['png', 'jpg', 'jpeg'] }];
+
+function canAccessPhotoWidget(event: IpcMainInvokeEvent, instanceId: string): boolean {
+  if (wm.widgetIdForWebContents(event.sender) === instanceId) return true;
+  const settingsWin = getSettingsWindow();
+  return Boolean(
+    settingsWin && !settingsWin.isDestroyed() && event.sender === settingsWin.webContents,
+  );
+}
+
+function importPathsIntoPhotoWidget(
+  instanceId: string,
+  paths: string[],
+): PhotoImportResult {
+  const uniquePaths = [...new Set(paths.filter((item): item is string => typeof item === 'string' && item.length > 0))].slice(
+    0,
+    50,
+  );
+  if (uniquePaths.length === 0) {
+    return { snapshot: wm.settingsSnapshot(), added: 0, failed: 0 };
+  }
+  const ids = importPhotoFiles(uniquePaths);
+  if (ids.length > 0) {
+    appendPhotoImages(instanceId, ids);
+    wm.broadcastContext();
+    wm.broadcastSnapshot();
+  }
+  return {
+    snapshot: wm.settingsSnapshot(),
+    added: ids.length,
+    failed: uniquePaths.length - ids.length,
+    ...(ids.length === 0 ? { error: 'Could not import those images.' } : {}),
+  };
+}
 
 function isCoordinate(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -296,6 +350,133 @@ function registerIpc(): void {
 
   ipcMain.handle(IPC.widgetReload, () => wm.reloadAll());
 
+  ipcMain.handle(IPC.photoAdd, () => {
+    const state = addPhotoWidget(wm.spawnBoundsForPhoto());
+    wm.createWidget(state.id);
+    wm.broadcastContext();
+    wm.broadcastSnapshot();
+    return wm.settingsSnapshot();
+  });
+
+  ipcMain.handle(IPC.photoDuplicate, (_event, instanceId: unknown) => {
+    if (!isPhotoWidgetId(instanceId)) return wm.settingsSnapshot();
+    const current = getPhotoWidget(instanceId);
+    if (!current) return wm.settingsSnapshot();
+
+    const bounds = wm.clampToWorkArea({
+      ...current,
+      x: current.x + 24,
+      y: current.y + 24,
+    });
+    const copy = duplicatePhotoWidget(instanceId, bounds);
+    if (copy) {
+      if (copy.visible) wm.createWidget(copy.id);
+      wm.broadcastContext();
+      wm.broadcastSnapshot();
+    }
+    return wm.settingsSnapshot();
+  });
+
+  ipcMain.handle(IPC.photoRemove, (_event, instanceId: unknown) => {
+    if (!isPhotoWidgetId(instanceId)) return wm.settingsSnapshot();
+    wm.destroyWidget(instanceId);
+    removePhotoWidget(instanceId);
+    wm.broadcastContext();
+    wm.broadcastSnapshot();
+    refreshTray();
+    return wm.settingsSnapshot();
+  });
+
+  ipcMain.handle(IPC.photoReorder, (_event, ids: unknown) => {
+    if (Array.isArray(ids) && ids.every((item) => typeof item === 'string')) {
+      reorderPhotoWidgets(ids);
+      wm.broadcastSnapshot();
+    }
+    return wm.settingsSnapshot();
+  });
+
+  ipcMain.handle(IPC.photoUpdate, (_event, payload: unknown): WidgetUpdateResult => {
+    if (!isRecord(payload) || !isPhotoWidgetId(payload.id)) {
+      return { ok: false, error: 'Unknown photo widget.', snapshot: wm.settingsSnapshot() };
+    }
+    const id = payload.id;
+    if (!getPhotoWidget(id)) {
+      return { ok: false, error: 'Unknown photo widget.', snapshot: wm.settingsSnapshot() };
+    }
+
+    let error: string | undefined;
+    const configPatch = isRecord(payload.config) ? payload.config : null;
+
+    if (configPatch) {
+      const next = updatePhotoWidget(id, { config: configPatch });
+      if (next) {
+        if ('size' in configPatch && isSizePreset(next.config.size)) {
+          wm.applyWidgetSize(id, next.config.size);
+        }
+        wm.applyWidgetConfig(id, next.config);
+      } else {
+        error = 'Could not update photo widget.';
+      }
+    }
+
+    if (isRecord(payload.size) && isCoordinate(payload.size.width) && isCoordinate(payload.size.height)) {
+      const next = updatePhotoWidget(id, { config: { size: 'custom' } });
+      if (next) {
+        wm.applyWidgetSize(id, 'custom', { width: payload.size.width, height: payload.size.height });
+        wm.applyWidgetConfig(id, next.config);
+      } else {
+        error = 'Could not resize photo widget.';
+      }
+    }
+
+    if (Array.isArray(payload.images)) {
+      const next = updatePhotoWidget(id, { images: payload.images });
+      if (!next) error = 'Could not save photos.';
+    }
+
+    if (typeof payload.visible === 'boolean') {
+      wm.setWidgetVisible(id, payload.visible);
+    }
+
+    wm.broadcastContext();
+    wm.broadcastSnapshot();
+    return { ok: !error, error, snapshot: wm.settingsSnapshot() };
+  });
+
+  ipcMain.handle(IPC.photoPick, async (event, instanceId: unknown): Promise<PhotoImportResult> => {
+    if (!isPhotoWidgetId(instanceId) || !getPhotoWidget(instanceId) || !canAccessPhotoWidget(event, instanceId)) {
+      return { snapshot: wm.settingsSnapshot(), added: 0, failed: 0, error: 'Unknown photo widget.' };
+    }
+
+    const parent = getSettingsWindow();
+    const options = {
+      title: 'Add photos',
+      properties: ['openFile' as const, 'multiSelections' as const],
+      filters: PHOTO_FILTERS,
+    };
+    const result =
+      parent && !parent.isDestroyed()
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) {
+      return { snapshot: wm.settingsSnapshot(), added: 0, failed: 0 };
+    }
+    return importPathsIntoPhotoWidget(instanceId, result.filePaths);
+  });
+
+  ipcMain.handle(IPC.photoImport, (event, payload: unknown): PhotoImportResult => {
+    if (
+      !isRecord(payload) ||
+      !isPhotoWidgetId(payload.id) ||
+      !Array.isArray(payload.paths) ||
+      !getPhotoWidget(payload.id) ||
+      !canAccessPhotoWidget(event, payload.id)
+    ) {
+      return { snapshot: wm.settingsSnapshot(), added: 0, failed: 0, error: 'Invalid photo import.' };
+    }
+    return importPathsIntoPhotoWidget(payload.id, payload.paths);
+  });
+
   ipcMain.handle(IPC.widgetBackdrop, (event, requestedId: unknown) => {
     const senderId = wm.widgetIdForWebContents(event.sender);
     if (senderId) return wm.widgetBackdrop(senderId);
@@ -305,7 +486,7 @@ function registerIpc(): void {
       settingsWin &&
       !settingsWin.isDestroyed() &&
       event.sender === settingsWin.webContents &&
-      isWidgetId(requestedId)
+      (isWidgetId(requestedId) || isPhotoWidgetId(requestedId))
     ) {
       return wm.widgetBackdrop(requestedId);
     }
@@ -362,6 +543,7 @@ function startLoops(): void {
   const pushStats = async () => wm.broadcast(IPC.stats, await sampleSystemStats());
   void pushStats();
   setInterval(pushStats, 1500);
+  startBatteryWatch(() => void pushStats());
 
   const pushWeather = async () => {
     const snapshot = await getWeather();
@@ -420,7 +602,9 @@ async function start(): Promise<void> {
   registerIpc();
   initTheme();
   servePanelMedia();
+  servePhotoMedia();
   ensureWeatherDefaults();
+  reconcilePhotoMedia();
   applyAutostart(getSettings().autostart);
 
   wm.watchDisplayChanges();
@@ -431,6 +615,9 @@ async function start(): Promise<void> {
   for (const id of WIDGET_IDS) {
     const state = getSettings().widgets[id];
     if (!state || state.visible) wm.createWidget(id);
+  }
+  for (const photo of listPhotoWidgets()) {
+    if (photo.visible) wm.createWidget(photo.id);
   }
 
   powerMonitor.on('resume', () => {
@@ -477,6 +664,7 @@ if (!app.requestSingleInstanceLock({ toggle: wantsToggle })) {
   });
   app.on('before-quit', () => {
     markQuitting();
+    stopBatteryWatch();
     wm.flushWidgetState();
     clipboardPanel?.stop();
     setClipboardPanel(null);

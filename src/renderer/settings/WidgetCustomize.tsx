@@ -2,15 +2,21 @@ import { useEffect, useState } from 'react';
 import { SIZE_PRESETS, isSizePreset, type SizePreset } from '../../shared/config/common';
 import type { ConfigValue } from '../../shared/config/types';
 import { defaultConfig } from '../../shared/config/values';
-import type { WidgetState } from '../../shared/types';
-import type { WidgetDefinition, WidgetId } from '../../shared/widgets';
+import {
+  PHOTO_WIDGET_ID,
+  type PhotoWidgetState,
+} from '../../shared/photo/types';
+import type { WidgetState, WidgetUpdateResult } from '../../shared/types';
+import type { WidgetDefinition, WidgetId, WidgetKind } from '../../shared/widgets';
 import { Field } from './Field';
+import { PhotoOptions } from './PhotoOptions';
 import type { SettingsController } from './useSettings';
 
 interface WidgetCustomizeProps {
-  id: WidgetId;
+  kind: WidgetKind;
+  instanceId: string;
   definition: WidgetDefinition;
-  state: WidgetState | undefined;
+  state: WidgetState | PhotoWidgetState | undefined;
   onBack(): void;
   controller: SettingsController;
 }
@@ -22,8 +28,16 @@ const SIZE_LABELS: Record<SizePreset, string> = {
   custom: 'Custom',
 };
 
-export function WidgetCustomize({ id, definition, state, onBack, controller }: WidgetCustomizeProps) {
+export function WidgetCustomize({
+  kind,
+  instanceId,
+  definition,
+  state,
+  onBack,
+  controller,
+}: WidgetCustomizeProps) {
   const [error, setError] = useState<string | null>(null);
+  const isPhoto = kind === PHOTO_WIDGET_ID;
 
   const config = state?.config ?? defaultConfig(definition.config);
   const size: SizePreset = isSizePreset(config.size) ? config.size : 'medium';
@@ -31,19 +45,31 @@ export function WidgetCustomize({ id, definition, state, onBack, controller }: W
   const common = definition.config.fields.slice(0, definition.commonFieldCount);
   const specific = definition.config.fields.slice(definition.commonFieldCount);
 
+  async function applyUpdate(
+    patch: { config?: Record<string, ConfigValue>; size?: { width: number; height: number } },
+  ): Promise<WidgetUpdateResult> {
+    if (isPhoto) {
+      return controller.updatePhotoWidget({
+        id: instanceId,
+        ...(patch.config ? { config: patch.config } : {}),
+        ...(patch.size ? { size: patch.size } : {}),
+      });
+    }
+    return controller.update({ id: instanceId as WidgetId, ...patch });
+  }
+
   async function change(key: string, value: ConfigValue) {
-    const result = await controller.update({ id, config: { [key]: value } });
+    const result = await applyUpdate({ config: { [key]: value } });
     setError(result.error ?? null);
   }
 
   async function applyPreset(preset: SizePreset) {
-    const result = await controller.update({ id, config: { size: preset } });
+    const result = await applyUpdate({ config: { size: preset } });
     setError(result.error ?? null);
   }
 
   async function applyCustom(width: number, height: number) {
-    const result = await controller.update({
-      id,
+    const result = await applyUpdate({
       config: { size: 'custom' },
       size: { width, height },
     });
@@ -75,6 +101,15 @@ export function WidgetCustomize({ id, definition, state, onBack, controller }: W
           onCustom={(width, height) => void applyCustom(width, height)}
         />
 
+        {isPhoto && (
+          <PhotoOptions
+            instanceId={instanceId}
+            photos={(state as PhotoWidgetState | undefined)?.images ?? []}
+            controller={controller}
+            onError={setError}
+          />
+        )}
+
         {common.map((field) => (
           <Field key={field.key} field={field} value={config[field.key]} onChange={(value) => void change(field.key, value)} />
         ))}
@@ -97,7 +132,7 @@ export function WidgetCustomize({ id, definition, state, onBack, controller }: W
 
 interface SizeControlProps {
   definition: WidgetDefinition;
-  state: WidgetState | undefined;
+  state: WidgetState | PhotoWidgetState | undefined;
   size: SizePreset;
   onPreset(preset: SizePreset): void;
   onCustom(width: number, height: number): void;
@@ -139,7 +174,7 @@ function SizeControl({ definition, state, size, onPreset, onCustom }: SizeContro
               data-active={size === preset}
               onClick={() => onPreset(preset)}
             >
-              {SIZE_LABELS[preset]}
+              {definition.sizePresets?.[preset]?.label ?? SIZE_LABELS[preset]}
             </button>
           ))}
         </div>

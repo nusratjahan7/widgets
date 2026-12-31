@@ -1,6 +1,7 @@
 import os from 'node:os';
-import { readdir, readFile, statfs } from 'node:fs/promises';
+import { readFile, statfs } from 'node:fs/promises';
 import type { SystemStats } from '../shared/types.js';
+import { getBattery } from './battery.js';
 
 interface CpuSample {
   idle: number;
@@ -44,21 +45,6 @@ async function diskUsage(): Promise<number> {
   }
 }
 
-async function batteryUsage(): Promise<number | null> {
-  try {
-    const entries = await readdir('/sys/class/power_supply');
-    for (const entry of entries) {
-      if (!/^BAT/i.test(entry)) continue;
-      const raw = await readFile(`/sys/class/power_supply/${entry}/capacity`, 'utf8');
-      const value = Number(raw.trim());
-      if (Number.isFinite(value)) return Math.max(0, Math.min(100, Math.round(value)));
-    }
-  } catch {
-    // no battery (desktop) or unsupported platform
-  }
-  return null;
-}
-
 export async function sampleSystemStats(): Promise<SystemStats> {
   const current = sampleCpu();
   const idleDelta = current.idle - previous.idle;
@@ -66,6 +52,6 @@ export async function sampleSystemStats(): Promise<SystemStats> {
   previous = current;
 
   const cpu = totalDelta > 0 ? Math.max(0, Math.min(100, Math.round((1 - idleDelta / totalDelta) * 100))) : 0;
-  const [memory, disk, battery] = await Promise.all([memoryUsage(), diskUsage(), batteryUsage()]);
-  return { cpu, memory, disk, battery };
+  const [memory, disk] = await Promise.all([memoryUsage(), diskUsage()]);
+  return { cpu, memory, disk, battery: getBattery() };
 }

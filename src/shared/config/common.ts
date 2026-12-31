@@ -1,4 +1,4 @@
-import type { ConfigField } from './types.js';
+import type { ConfigField, WidgetConfig } from './types.js';
 
 export const SIZE_PRESETS = ['small', 'medium', 'large', 'custom'] as const;
 
@@ -42,14 +42,28 @@ export function isSizePreset(value: unknown): value is SizePreset {
   return typeof value === 'string' && (SIZE_PRESETS as readonly string[]).includes(value);
 }
 
+export interface SizePresetSpec {
+  width: number;
+  height: number;
+  label?: string;
+}
+
 export interface SizeableDefinition {
   width: number;
   height: number;
   minWidth: number;
   minHeight: number;
+  sizePresets?: Partial<Record<SizePreset, SizePresetSpec>>;
 }
 
 export function sizeForPreset(definition: SizeableDefinition, preset: SizePreset): { width: number; height: number } {
+  const explicit = definition.sizePresets?.[preset];
+  if (explicit) {
+    return {
+      width: Math.max(definition.minWidth, Math.round(explicit.width)),
+      height: Math.max(definition.minHeight, Math.round(explicit.height)),
+    };
+  }
   if (preset === 'custom') return { width: definition.width, height: definition.height };
   const scale = SIZE_SCALES[preset];
   return {
@@ -59,7 +73,7 @@ export function sizeForPreset(definition: SizeableDefinition, preset: SizePreset
 }
 
 /** Cosmetic options shared by every widget. Rendered generically in Settings. */
-export function cosmeticFields(): ConfigField[] {
+export function cosmeticFields(overrides: Partial<WidgetConfig> = {}): ConfigField[] {
   return [
     {
       key: 'opacity',
@@ -103,7 +117,7 @@ export function cosmeticFields(): ConfigField[] {
       key: 'radius',
       label: 'Corner radius',
       type: 'number',
-      default: 26,
+      default: typeof overrides.radius === 'number' ? overrides.radius : 26,
       min: 0,
       max: 40,
       step: 1,
@@ -114,7 +128,7 @@ export function cosmeticFields(): ConfigField[] {
       label: 'Lock position',
       description: 'Prevent dragging and resizing this widget.',
       type: 'toggle',
-      default: false,
+      default: typeof overrides.locked === 'boolean' ? overrides.locked : false,
     },
   ];
 }
