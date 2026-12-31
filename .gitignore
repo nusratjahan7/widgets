@@ -8,3 +8,5 @@ assets/*.png
 .env.*
 *.log
 .DS_Store
+
+.commandcode/
