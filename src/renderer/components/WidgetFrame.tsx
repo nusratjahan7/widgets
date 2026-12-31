@@ -59,7 +59,9 @@ function Gear() {
 }
 
 export function WidgetFrame({ children, className = '', onActivate, style: extraStyle }: WidgetFrameProps) {
-  const { context } = useWidgetContext();
+  const { context, preview, previewSize } = useWidgetContext();
+  const previewWidth = preview && previewSize ? previewSize.width : null;
+  const previewHeight = preview && previewSize ? previewSize.height : null;
   const start = useRef<{ x: number; y: number } | null>(null);
   const pending = useRef<{ x: number; y: number } | null>(null);
   const tap = useRef<{ x: number; y: number } | null>(null);
@@ -96,7 +98,7 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
     }
 
     window.widgets
-      .getWidgetBackdrop()
+      .getWidgetBackdrop(preview ? context.id : undefined)
       .then(async (crop) => {
         if (backdropRun.current !== run) return;
         if (!crop) {
@@ -105,8 +107,8 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
         }
         const next = await renderGlassBackdrop(
           crop,
-          Math.max(1, window.innerWidth - WIDGET_SHADOW_MARGIN * 2),
-          Math.max(1, window.innerHeight - WIDGET_SHADOW_MARGIN * 2),
+          previewWidth ?? Math.max(1, window.innerWidth - WIDGET_SHADOW_MARGIN * 2),
+          previewHeight ?? Math.max(1, window.innerHeight - WIDGET_SHADOW_MARGIN * 2),
           blur,
         );
         if (backdropRun.current === run) setBackdrop(next);
@@ -114,7 +116,7 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
       .catch(() => {
         if (backdropRun.current === run) setBackdrop(null);
       });
-  }, [background, blur]);
+  }, [background, blur, preview, previewWidth, previewHeight, context.id]);
 
   useEffect(() => {
     refreshBackdrop();
@@ -232,18 +234,18 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
     }
   }
 
-  return (
-    <div className="widget-shell" style={{ padding: WIDGET_SHADOW_MARGIN }}>
-      <div
-        className={`card ${isGlass ? 'glass' : ''} ${className}`}
-        data-bg={background}
-        data-backdrop={backdrop ? 'true' : undefined}
-        style={style}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
-      >
+  const card = (
+    <div
+      className={`card ${isGlass ? 'glass' : ''} ${className}`}
+      data-bg={background}
+      data-backdrop={backdrop ? 'true' : undefined}
+      style={style}
+      onPointerDown={preview ? undefined : onPointerDown}
+      onPointerMove={preview ? undefined : onPointerMove}
+      onPointerUp={preview ? undefined : onPointerEnd}
+      onPointerCancel={preview ? undefined : onPointerEnd}
+    >
+      {!preview && (
         <button
           type="button"
           className="widget-gear"
@@ -254,21 +256,28 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
         >
           <Gear />
         </button>
-        {!context.locked &&
-          RESIZE_EDGES.map((edge) => (
-            <div
-              key={edge}
-              className="resize-handle"
-              data-edge={edge}
-              data-no-drag
-              onPointerDown={(event) => onResizeStart(event, edge)}
-              onPointerMove={onResizeMove}
-              onPointerUp={onResizeEnd}
-              onPointerCancel={onResizeEnd}
-            />
-          ))}
-        {children}
-      </div>
+      )}
+      {!preview &&
+        !context.locked &&
+        RESIZE_EDGES.map((edge) => (
+          <div
+            key={edge}
+            className="resize-handle"
+            data-edge={edge}
+            data-no-drag
+            onPointerDown={(event) => onResizeStart(event, edge)}
+            onPointerMove={onResizeMove}
+            onPointerUp={onResizeEnd}
+            onPointerCancel={onResizeEnd}
+          />
+        ))}
+      {children}
+    </div>
+  );
+
+  return (
+    <div className="widget-shell" style={{ padding: WIDGET_SHADOW_MARGIN }}>
+      {card}
     </div>
   );
 }

@@ -59,7 +59,6 @@ const CHANNELS = {
   widgetUpdate: 'widget:update',
   widgetReset: 'widget:reset',
   widgetReload: 'widget:reload',
-  widgetCapture: 'widget:capture',
   widgetBackdrop: 'widget:backdrop',
   backdropChanged: 'widget:backdrop-changed',
   panelToggle: 'panel:toggle',
@@ -124,10 +123,8 @@ const api: WidgetApi = {
   resetWidgets: (id?: WidgetId) =>
     ipcRenderer.invoke(CHANNELS.widgetReset, id ? { id } : {}) as Promise<SettingsSnapshot>,
   reloadWidgets: () => ipcRenderer.invoke(CHANNELS.widgetReload) as Promise<void>,
-  captureWidget: (id: WidgetId) =>
-    ipcRenderer.invoke(CHANNELS.widgetCapture, id) as Promise<string | null>,
-  getWidgetBackdrop: () =>
-    ipcRenderer.invoke(CHANNELS.widgetBackdrop) as Promise<GlassBackdrop | null>,
+  getWidgetBackdrop: (id) =>
+    ipcRenderer.invoke(CHANNELS.widgetBackdrop, id) as Promise<GlassBackdrop | null>,
   onBackdropChange: (callback) => subscribe<number>(CHANNELS.backdropChanged, () => callback()),
   openSettings: () => ipcRenderer.invoke(CHANNELS.settingsOpen) as Promise<void>,
   quitApp: () => ipcRenderer.invoke(CHANNELS.appQuit) as Promise<void>,

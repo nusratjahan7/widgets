@@ -1,3 +1,4 @@
+import type { SettingsSnapshot } from '../../shared/types';
 import type { WidgetId } from '../../shared/widgets';
 import type { SettingsController } from './useSettings';
 import { WidgetPreview } from './WidgetPreview';
@@ -6,11 +7,12 @@ interface WidgetRowProps {
   id: WidgetId;
   title: string;
   enabled: boolean;
+  snapshot: SettingsSnapshot;
   controller: SettingsController;
   onCustomize(id: WidgetId): void;
 }
 
-export function WidgetRow({ id, title, enabled, controller, onCustomize }: WidgetRowProps) {
+export function WidgetRow({ id, title, enabled, snapshot, controller, onCustomize }: WidgetRowProps) {
   return (
     <div className="settings-entry">
       <div className="min-w-0 flex-1">
@@ -18,7 +20,7 @@ export function WidgetRow({ id, title, enabled, controller, onCustomize }: Widge
         <p className="settings-help">{enabled ? 'On desktop' : 'Hidden'}</p>
       </div>
 
-      <WidgetPreview id={id} enabled={enabled} />
+      <WidgetPreview id={id} enabled={enabled} snapshot={snapshot} />
 
       <button type="button" className="settings-btn" onClick={() => onCustomize(id)}>
         Customize

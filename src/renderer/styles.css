@@ -1122,32 +1122,27 @@
   }
 
   .settings-preview {
+    position: relative;
     width: 148px;
     height: 92px;
     flex: none;
-    display: grid;
-    place-items: center;
-    border: 1px solid var(--panel-border);
-    border-radius: 9px;
+    border: 1px solid transparent;
     overflow: hidden;
-    background-color: var(--input-bg);
-    background-image:
-      linear-gradient(45deg, var(--panel-border) 25%, transparent 25%, transparent 75%, var(--panel-border) 75%),
-      linear-gradient(45deg, var(--panel-border) 25%, transparent 25%, transparent 75%, var(--panel-border) 75%);
-    background-size: 12px 12px;
-    background-position: 0 0, 6px 6px;
+    background: transparent;
   }
 
-  .settings-preview img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+  .settings-preview-stage {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform-origin: center center;
+    container-type: size;
+    pointer-events: none;
+    user-select: none;
   }
 
-  .settings-preview span {
-    font-size: 11px;
-    letter-spacing: 0.04em;
-    color: var(--muted);
+  .settings-preview-stage[data-hidden="true"] {
+    opacity: 0.7;
   }
 
   .settings-field {

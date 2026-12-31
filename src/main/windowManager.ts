@@ -66,11 +66,7 @@ export function settingsSnapshot(): SettingsSnapshot {
 }
 
 export function broadcastSnapshot(): void {
-  const snapshot = settingsSnapshot();
-  broadcast(IPC.settingsSnapshot, snapshot);
-
-  const settings = getSettingsWindow();
-  if (settings) settings.webContents.send(IPC.settingsSnapshot, snapshot);
+  broadcast(IPC.settingsSnapshot, settingsSnapshot());
 }
 
 export function broadcastContext(): void {
@@ -83,6 +79,8 @@ export function broadcast(channel: string, payload: unknown): void {
   for (const win of windows.values()) {
     if (!win.isDestroyed()) win.webContents.send(channel, payload);
   }
+  const settings = getSettingsWindow();
+  if (settings && !settings.isDestroyed()) settings.webContents.send(channel, payload);
 }
 
 export function widgetIdForWebContents(contents: WebContents): WidgetId | null {
@@ -456,31 +454,19 @@ export function applyWidgetSize(id: WidgetId, preset: SizePreset, custom?: { wid
   });
 }
 
-export async function captureWidget(id: WidgetId): Promise<string | null> {
-  const win = windows.get(id);
-  if (!win || win.isDestroyed() || !win.isVisible()) return null;
-  try {
-    const image = await win.webContents.capturePage();
-    if (image.isEmpty()) return null;
-    const scale = screen.getDisplayMatching(win.getBounds()).scaleFactor;
-    const margin = Math.round(WIDGET_SHADOW_MARGIN * scale);
-    const size = image.getSize();
-    const cropped = image.crop({
-      x: margin,
-      y: margin,
-      width: Math.max(1, size.width - margin * 2),
-      height: Math.max(1, size.height - margin * 2),
-    });
-    return cropped.isEmpty() ? null : cropped.toDataURL();
-  } catch {
-    return null;
-  }
-}
-
 export function widgetBackdrop(id: WidgetId): GlassBackdrop | null {
   const win = windows.get(id);
-  if (!win || win.isDestroyed()) return null;
-  return glassBackdropForBounds(toWidgetBounds(win.getBounds()));
+  if (win && !win.isDestroyed()) {
+    return glassBackdropForBounds(toWidgetBounds(win.getBounds()));
+  }
+  const state = readWidgetState(id);
+  if (!state) return null;
+  return glassBackdropForBounds({
+    x: state.x,
+    y: state.y,
+    width: state.width,
+    height: state.height,
+  });
 }
 
 /** Resets config + size to defaults, keeping visibility and position. */
@@ -578,6 +564,7 @@ export function endDrag(): void {
     width: finished.size.width,
     height: finished.size.height,
   });
+  broadcastSnapshot();
 }
 
 const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];

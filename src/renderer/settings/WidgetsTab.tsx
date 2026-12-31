@@ -31,6 +31,7 @@ export function WidgetsTab({ snapshot, controller, onCustomize }: WidgetsTabProp
             id={id}
             title={WIDGETS[id].title}
             enabled={states[id]?.visible !== false}
+            snapshot={snapshot}
             controller={controller}
             onCustomize={onCustomize}
           />

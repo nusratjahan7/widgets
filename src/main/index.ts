@@ -28,7 +28,7 @@ import {
   migrateSettings,
   store,
 } from './settings.js';
-import { openSettings } from './settingsWindow.js';
+import { getSettingsWindow, openSettings } from './settingsWindow.js';
 import { applyDockIcon, destroyDockIcon } from './dockIcon.js';
 import { captureDesktopBackdrop, startBackdropWatcher } from './desktopBackdrop.js';
 import { markQuitting } from './appState.js';
@@ -296,11 +296,20 @@ function registerIpc(): void {
 
   ipcMain.handle(IPC.widgetReload, () => wm.reloadAll());
 
-  ipcMain.handle(IPC.widgetCapture, (_event, id: unknown) => (isWidgetId(id) ? wm.captureWidget(id) : null));
+  ipcMain.handle(IPC.widgetBackdrop, (event, requestedId: unknown) => {
+    const senderId = wm.widgetIdForWebContents(event.sender);
+    if (senderId) return wm.widgetBackdrop(senderId);
 
-  ipcMain.handle(IPC.widgetBackdrop, (event) => {
-    const id = wm.widgetIdForWebContents(event.sender);
-    return id ? wm.widgetBackdrop(id) : null;
+    const settingsWin = getSettingsWindow();
+    if (
+      settingsWin &&
+      !settingsWin.isDestroyed() &&
+      event.sender === settingsWin.webContents &&
+      isWidgetId(requestedId)
+    ) {
+      return wm.widgetBackdrop(requestedId);
+    }
+    return null;
   });
 
   ipcMain.handle(IPC.panelToggle, () => clipboardPanel?.toggle());

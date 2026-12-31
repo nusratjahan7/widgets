@@ -1,31 +1,66 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { SystemStats, WeatherSnapshot, WidgetContext } from '../../shared/types';
 import type { WidgetId } from '../../shared/widgets';
 import { applyTheme } from '../lib/theme';
+
+export interface PreviewSize {
+  width: number;
+  height: number;
+}
 
 interface WidgetStateValue {
   context: WidgetContext;
   stats: SystemStats | null;
   weather: WeatherSnapshot | null;
+  preview?: boolean;
+  previewSize?: PreviewSize;
 }
 
 const WidgetStateContext = createContext<WidgetStateValue | null>(null);
 
-export function WidgetProvider({ id, children }: { id: WidgetId; children: ReactNode }) {
-  const [context, setContext] = useState<WidgetContext | null>(null);
+interface WidgetProviderProps {
+  id: WidgetId;
+  context?: WidgetContext;
+  previewSize?: PreviewSize;
+  children: ReactNode;
+}
+
+export function WidgetProvider({ id, context: externalContext, previewSize, children }: WidgetProviderProps) {
+  const [internalContext, setInternalContext] = useState<WidgetContext | null>(null);
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
+  const context = externalContext ?? internalContext;
+  const hasExternalContext = externalContext !== undefined;
 
   useEffect(() => {
+    if (hasExternalContext) return;
     let alive = true;
     const bridge = window.widgets;
 
     bridge
       .getContext()
       .then((next) => {
-        if (alive) setContext(next);
+        if (alive) setInternalContext(next);
       })
       .catch((error: unknown) => console.error('[widget] context failed', error));
+
+    const offSettings = bridge.onSettings((next) => setInternalContext(next));
+    return () => {
+      alive = false;
+      offSettings();
+    };
+  }, [id, hasExternalContext]);
+
+  useEffect(() => {
+    let alive = true;
+    const bridge = window.widgets;
 
     bridge
       .getStats()
@@ -43,13 +78,11 @@ export function WidgetProvider({ id, children }: { id: WidgetId; children: React
         .catch(() => {});
     }
 
-    const offSettings = bridge.onSettings((next) => setContext(next));
     const offStats = bridge.onStats((next) => setStats(next));
     const offWeather = bridge.onWeather((next) => setWeather(next));
 
     return () => {
       alive = false;
-      offSettings();
       offStats();
       offWeather();
     };
@@ -60,8 +93,17 @@ export function WidgetProvider({ id, children }: { id: WidgetId; children: React
   }, [context]);
 
   const value = useMemo(
-    () => (context ? { context, stats, weather } : null),
-    [context, stats, weather],
+    () =>
+      context
+        ? {
+            context,
+            stats,
+            weather,
+            preview: hasExternalContext,
+            previewSize,
+          }
+        : null,
+    [context, stats, weather, hasExternalContext, previewSize],
   );
 
   if (!value) return null;

@@ -195,8 +195,7 @@ export interface WidgetApi {
   updateWidget(update: WidgetUpdate): Promise<WidgetUpdateResult>;
   resetWidgets(id?: WidgetId): Promise<SettingsSnapshot>;
   reloadWidgets(): Promise<void>;
-  captureWidget(id: WidgetId): Promise<string | null>;
-  getWidgetBackdrop(): Promise<GlassBackdrop | null>;
+  getWidgetBackdrop(id?: WidgetId): Promise<GlassBackdrop | null>;
   onBackdropChange(callback: () => void): () => void;
   openSettings(): Promise<void>;
   quitApp(): Promise<void>;
