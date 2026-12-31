@@ -6,7 +6,7 @@ On Linux the widgets are real desktop windows (`_NET_WM_WINDOW_TYPE_DESKTOP`), s
 
 ## Features
 
-- Six widgets: clock, typographic date card, calendar, system stats, weather, and reminders.
+- Eight widgets: clock, typographic date card, calendar, system stats, weather, reminders, rings, and agenda.
 - Win+V-style clipboard panel (`--toggle`) with recent emoji, skin-tone emoji, Klipy GIFs, kaomoji, symbols, and clipboard history.
 - Drag to move; drag any edge or corner to resize (independently of the WM), with a per-widget or global lock.
 - Live Settings window with a generic schema renderer, per-widget live previews, themes, accent colors, and sizes.
@@ -22,8 +22,10 @@ On Linux the widgets are real desktop windows (`_NET_WM_WINDOW_TYPE_DESKTOP`), s
 | Date card | `src/renderer/widgets/DateCard` | Frosted gradient card, hollow time numerals, script weekday, short date |
 | Calendar | `src/renderer/widgets/Calendar` | Letter-spaced `S M T W T F S`, current week bright, today inverted |
 | System | `src/renderer/widgets/SystemStats` | Frosted card, arc mark, CPU / RAM / SSD readouts |
-| Weather | `src/renderer/widgets/Weather` | Open-Meteo (no API key), current temp, condition, high/low |
+| Weather | `src/renderer/widgets/Weather` | Open-Meteo (no API key), current temp, condition, high/low, next-hours strip |
 | Reminders | `src/renderer/widgets/Reminder` | Weekday/month header, big day number, next reminders with colored bars and times |
+| Rings | `src/renderer/widgets/Rings` | Circular gauges for battery, RAM, CPU, and disk usage |
+| Agenda | `src/renderer/widgets/Agenda` | Today's weekday/day number and every reminder for today, plus a Tomorrow column; scroll or resize for long lists |
 
 Every widget can be shown/hidden, moved, resized, recolored, and customized from the **Settings window** (tray → Open Settings, or the gear on hover).
 
@@ -140,12 +142,12 @@ A normal framed window, opened from the tray or from the gear on each widget on 
 
 - **Widgets** — every registered widget with a show/hide switch (closes/creates its window immediately), a live preview captured from the real window, and **Customize**. **Reset to default** restores each widget's options and size, keeping visibility and position.
 - **Clipboard** — enable the panel, watch clipboard history, auto-paste, and the Klipy API key.
-- **Appearance** — theme mode and the six accent presets.
+- **Appearance** — theme mode, app-wide widget background (glass/solid/transparent), glass blur/opacity/tint sliders, and the six accent presets.
 - **General** — start at login, keep-dock-icon placeholder, lock all positions, reload widgets, quit, settings file location.
 
 Each widget exposes a **config schema** (`src/shared/config/*.ts`) of fields with types, ranges, and defaults. The Settings UI renders those fields automatically, so a new widget needs no settings code — add its schema to the registry and it appears. Dropdowns are a custom themed control so native menu colors cannot break the dark UI.
 
-Common per-widget options: size (small/medium/large/custom), opacity, background (widget default/solid/glass/transparent), accent color, text color, corner radius, and a per-widget lock.
+Common per-widget options: size (small/medium/large/custom), opacity, background (app default/solid/glass/transparent), accent color, text color, corner radius, and a per-widget lock. **App default** follows Appearance → Widget background.
 
 Widget-specific options:
 
@@ -155,10 +157,12 @@ Widget-specific options:
 | Date card | show time, 12/24h, show weekday, show short date, date format, outline thickness, fill opacity, gradient preset, background opacity, blur, numeral font, script font |
 | Calendar | week starts Sunday/Monday |
 | System | show CPU / RAM / SSD |
-| Weather | city, units (changing these updates the app-wide weather) |
+| Weather | city, units (changing these updates the app-wide weather), show hourly forecast |
 | Reminders | theme (light/dark/glass), weekday color, default reminder color, reminders shown (1–3), 12/24h, notifications, default lead time |
+| Rings | show battery / RAM / CPU / disk |
+| Agenda | 12/24h, show tomorrow |
 
-> **Glass note:** transparent X11 windows cannot reliably sample the desktop behind them, so "glass" is a translucent tinted surface rather than a true backdrop blur.
+> **Glass note:** glass widgets are clear frosted surfaces — a white fill (default 12%) over a blurred, saturated copy of the wallpaper, with a bright white rim, inner highlight, and diagonal shine. On Linux the app reads the desktop wallpaper (or captures the desktop before widgets spawn as a fallback) and draws the blurred wallpaper behind each widget aligned to its screen position, refreshing on move, resize, display changes, and wallpaper changes. On macOS/Windows it uses native vibrancy/acrylic. Glass blur, fill opacity, and accent tint are adjustable in Appearance.
 
 ## Reminders
 
@@ -191,8 +195,8 @@ src/
     reminderEditor.ts     popover editor window anchored to the widget
     autolaunch.ts  XDG autostart entry (~/.config/autostart)
     theme.ts       theme mode/accent, nativeTheme sync
-    systemStats.ts CPU delta sampling, /proc/meminfo, statfs
-    weather.ts     Open-Meteo geocoding + forecast (cached, retried)
+    systemStats.ts CPU delta sampling, /proc/meminfo, statfs, battery capacity
+    weather.ts     Open-Meteo geocoding + forecast with hourly (cached, retried)
     cityEditor.ts  transient focusable popover for the weather location
     paths.ts       preload/renderer/dev-server paths
   preload/index.cts  contextBridge API (typed, contextIsolation on)

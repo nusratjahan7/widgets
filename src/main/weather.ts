@@ -1,6 +1,6 @@
 import { net } from 'electron';
 import { readFileSync } from 'node:fs';
-import type { WeatherSnapshot, WeatherUnits } from '../shared/types.js';
+import type { HourlyWeather, WeatherSnapshot, WeatherUnits } from '../shared/types.js';
 import { getSettings, store } from './settings.js';
 
 const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -19,10 +19,17 @@ interface GeocodeResponse {
 
 interface ForecastResponse {
   current?: {
+    time: string;
     temperature_2m: number;
     apparent_temperature: number;
     weather_code: number;
     is_day: number;
+  };
+  hourly?: {
+    time: string[];
+    temperature_2m: number[];
+    weather_code: number[];
+    is_day: number[];
   };
   daily?: { temperature_2m_max: number[]; temperature_2m_min: number[] };
 }
@@ -81,9 +88,10 @@ async function fetchForecast(place: Place, units: WeatherUnits): Promise<Weather
     latitude: String(place.latitude),
     longitude: String(place.longitude),
     current: 'temperature_2m,apparent_temperature,weather_code,is_day',
+    hourly: 'temperature_2m,weather_code,is_day',
     daily: 'temperature_2m_max,temperature_2m_min',
     timezone: 'auto',
-    forecast_days: '1',
+    forecast_days: '2',
   });
   if (units === 'imperial') params.set('temperature_unit', 'fahrenheit');
 
@@ -97,6 +105,21 @@ async function fetchForecast(place: Place, units: WeatherUnits): Promise<Weather
   const daily = data.daily;
   if (!current || !daily) throw new Error('Weather response was incomplete');
 
+  const hourly: HourlyWeather[] = [];
+  const hourlyData = data.hourly;
+  if (hourlyData) {
+    const currentHour = current.time.slice(0, 13);
+    const first = hourlyData.time.findIndex((time) => time.slice(0, 13) >= currentHour);
+    for (let index = Math.max(0, first); index < hourlyData.time.length && hourly.length < 6; index += 1) {
+      hourly.push({
+        time: hourlyData.time[index],
+        temperature: Math.round(hourlyData.temperature_2m[index]),
+        code: hourlyData.weather_code[index],
+        isDay: hourlyData.is_day[index] === 1,
+      });
+    }
+  }
+
   return {
     city: place.name,
     temperature: Math.round(current.temperature_2m),
@@ -107,6 +130,7 @@ async function fetchForecast(place: Place, units: WeatherUnits): Promise<Weather
     isDay: current.is_day === 1,
     units,
     updatedAt: Date.now(),
+    hourly,
   };
 }
 

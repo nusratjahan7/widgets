@@ -20,5 +20,6 @@ export const weatherConfig: WidgetConfigSchema = {
         { value: 'imperial', label: 'Fahrenheit' },
       ],
     },
+    { key: 'showHourly', label: 'Show hourly forecast', type: 'toggle', default: true },
   ],
 };

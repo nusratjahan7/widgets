@@ -31,6 +31,8 @@ export const IPC = {
   widgetReset: 'widget:reset',
   widgetReload: 'widget:reload',
   widgetCapture: 'widget:capture',
+  widgetBackdrop: 'widget:backdrop',
+  backdropChanged: 'widget:backdrop-changed',
 
   panelToggle: 'panel:toggle',
   panelHide: 'panel:hide',

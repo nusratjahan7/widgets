@@ -1,5 +1,15 @@
-import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import type { ResizeEdge } from '../../shared/types';
+import { WIDGET_SHADOW_MARGIN } from '../../shared/config/common';
+import { renderGlassBackdrop } from '../lib/glass';
 import { useWidgetContext } from '../state/WidgetProvider';
 
 interface WidgetFrameProps {
@@ -12,6 +22,26 @@ interface WidgetFrameProps {
 const INTERACTIVE = 'button, input, a, [data-no-drag]';
 
 const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'];
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+function glassFill(accent: string, opacityPercent: number, tintPercent: number) {
+  const hex = HEX.test(accent) ? accent : '#ffffff';
+  const ar = parseInt(hex.slice(1, 3), 16);
+  const ag = parseInt(hex.slice(3, 5), 16);
+  const ab = parseInt(hex.slice(5, 7), 16);
+  const tint = Math.min(1, Math.max(0, tintPercent / 100));
+  const mix = (channel: number) => Math.round(channel * tint + 255 * (1 - tint));
+  const r = mix(ar);
+  const g = mix(ag);
+  const b = mix(ab);
+  const alpha = Math.min(0.5, Math.max(0, opacityPercent / 100));
+  const strong = Math.min(0.55, alpha * 1.25 + 0.02);
+  return {
+    fill: `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`,
+    fillStrong: `rgba(${r}, ${g}, ${b}, ${strong.toFixed(3)})`,
+  };
+}
 
 function Gear() {
   return (
@@ -35,6 +65,9 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
   const tap = useRef<{ x: number; y: number } | null>(null);
   const frame = useRef<number | null>(null);
   const resizing = useRef(false);
+  const backdropRun = useRef(0);
+  const dragBackdropTimer = useRef<number | null>(null);
+  const [backdrop, setBackdrop] = useState<string | null>(null);
 
   const config = context.config;
   const accent = typeof config.accent === 'string' && config.accent !== 'auto' ? config.accent : null;
@@ -42,12 +75,68 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
     typeof config.textColor === 'string' && config.textColor !== 'auto' ? config.textColor : null;
   const opacity = typeof config.opacity === 'number' ? config.opacity : 1;
   const radius = typeof config.radius === 'number' ? config.radius : 26;
-  const background = typeof config.background === 'string' ? config.background : 'auto';
+  const background =
+    typeof config.background === 'string' && config.background !== 'auto'
+      ? config.background
+      : context.widgetBackground;
+  const glass = context.glass;
+  const blur = typeof glass?.blur === 'number' ? glass.blur : 24;
+  const fill = glassFill(
+    accent ?? context.theme.accent,
+    typeof glass?.opacity === 'number' ? glass.opacity : 12,
+    typeof glass?.tint === 'number' ? glass.tint : 0,
+  );
+  const isGlass = background === 'glass';
+
+  const refreshBackdrop = useCallback(() => {
+    const run = ++backdropRun.current;
+    if (background !== 'glass') {
+      setBackdrop(null);
+      return;
+    }
+
+    window.widgets
+      .getWidgetBackdrop()
+      .then(async (crop) => {
+        if (backdropRun.current !== run) return;
+        if (!crop) {
+          setBackdrop(null);
+          return;
+        }
+        const next = await renderGlassBackdrop(
+          crop,
+          Math.max(1, window.innerWidth - WIDGET_SHADOW_MARGIN * 2),
+          Math.max(1, window.innerHeight - WIDGET_SHADOW_MARGIN * 2),
+          blur,
+        );
+        if (backdropRun.current === run) setBackdrop(next);
+      })
+      .catch(() => {
+        if (backdropRun.current === run) setBackdrop(null);
+      });
+  }, [background, blur]);
+
+  useEffect(() => {
+    refreshBackdrop();
+    const offResume = window.widgets.onResume(refreshBackdrop);
+    const offBackdrop = window.widgets.onBackdropChange(refreshBackdrop);
+    return () => {
+      backdropRun.current += 1;
+      if (dragBackdropTimer.current !== null) {
+        window.clearTimeout(dragBackdropTimer.current);
+        dragBackdropTimer.current = null;
+      }
+      offResume();
+      offBackdrop();
+    };
+  }, [context, refreshBackdrop]);
 
   const style = {
     ...extraStyle,
     ...(accent ? { '--accent': accent } : {}),
     ...(textColor ? { '--fg': textColor } : {}),
+    ...(backdrop ? { '--glass-backdrop-image': `url("${backdrop}")` } : {}),
+    ...(isGlass ? { '--glass-fill': fill.fill, '--glass-fill-strong': fill.fillStrong } : {}),
     '--widget-opacity': String(opacity),
     '--widget-radius': `${radius}px`,
   } as CSSProperties;
@@ -70,10 +159,19 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
     window.widgets.startDrag(event.screenX, event.screenY);
   }
 
+  function scheduleDragBackdrop() {
+    if (background !== 'glass' || dragBackdropTimer.current !== null) return;
+    dragBackdropTimer.current = window.setTimeout(() => {
+      dragBackdropTimer.current = null;
+      refreshBackdrop();
+    }, 120);
+  }
+
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
     if (!start.current) return;
     pending.current = { x: event.screenX, y: event.screenY };
     if (frame.current === null) frame.current = requestAnimationFrame(flush);
+    scheduleDragBackdrop();
   }
 
   function onPointerEnd(event: PointerEvent<HTMLDivElement>) {
@@ -95,7 +193,12 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
       cancelAnimationFrame(frame.current);
       frame.current = null;
     }
+    if (dragBackdropTimer.current !== null) {
+      window.clearTimeout(dragBackdropTimer.current);
+      dragBackdropTimer.current = null;
+    }
     window.widgets.endDrag();
+    refreshBackdrop();
 
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -123,45 +226,49 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
 
     resizing.current = false;
     window.widgets.endResize();
+    refreshBackdrop();
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
   }
 
   return (
-    <div
-      className={`card ${className}`}
-      data-bg={background}
-      style={style}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
-    >
-      <button
-        type="button"
-        className="widget-gear"
-        data-no-drag
-        title="Widget settings"
-        aria-label="Widget settings"
-        onClick={() => void window.widgets.openSettings()}
+    <div className="widget-shell" style={{ padding: WIDGET_SHADOW_MARGIN }}>
+      <div
+        className={`card ${isGlass ? 'glass' : ''} ${className}`}
+        data-bg={background}
+        data-backdrop={backdrop ? 'true' : undefined}
+        style={style}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
       >
-        <Gear />
-      </button>
-      {!context.locked &&
-        RESIZE_EDGES.map((edge) => (
-          <div
-            key={edge}
-            className="resize-handle"
-            data-edge={edge}
-            data-no-drag
-            onPointerDown={(event) => onResizeStart(event, edge)}
-            onPointerMove={onResizeMove}
-            onPointerUp={onResizeEnd}
-            onPointerCancel={onResizeEnd}
-          />
-        ))}
-      {children}
+        <button
+          type="button"
+          className="widget-gear"
+          data-no-drag
+          title="Widget settings"
+          aria-label="Widget settings"
+          onClick={() => void window.widgets.openSettings()}
+        >
+          <Gear />
+        </button>
+        {!context.locked &&
+          RESIZE_EDGES.map((edge) => (
+            <div
+              key={edge}
+              className="resize-handle"
+              data-edge={edge}
+              data-no-drag
+              onPointerDown={(event) => onResizeStart(event, edge)}
+              onPointerMove={onResizeMove}
+              onPointerUp={onResizeEnd}
+              onPointerCancel={onResizeEnd}
+            />
+          ))}
+        {children}
+      </div>
     </div>
   );
 }

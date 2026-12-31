@@ -1,5 +1,11 @@
 import { app, ipcMain, nativeTheme, powerMonitor, screen } from 'electron';
-import { isHexColor, isRecord, isSizePreset } from '../shared/config/index.js';
+import {
+  GLASS_LIMITS,
+  isGlobalBackground,
+  isHexColor,
+  isRecord,
+  isSizePreset,
+} from '../shared/config/index.js';
 import { IPC } from '../shared/ipc.js';
 import { PANEL_LIMITS } from '../shared/clipboard-panel/types.js';
 import type { ThemeSettings, WidgetUpdateResult } from '../shared/types.js';
@@ -24,6 +30,7 @@ import {
 } from './settings.js';
 import { openSettings } from './settingsWindow.js';
 import { applyDockIcon, destroyDockIcon } from './dockIcon.js';
+import { captureDesktopBackdrop, startBackdropWatcher } from './desktopBackdrop.js';
 import { markQuitting } from './appState.js';
 import { deleteReminder, listReminders, saveReminder } from './reminders.js';
 import { openReminderEditor } from './reminderEditor.js';
@@ -68,6 +75,22 @@ function applySettingsPatch(raw: unknown): void {
   if (typeof raw.keepDockIcon === 'boolean') {
     store.set('keepDockIcon', raw.keepDockIcon);
     applyDockIcon(raw.keepDockIcon);
+  }
+
+  if (isGlobalBackground(raw.widgetBackground)) {
+    store.set('widgetBackground', raw.widgetBackground);
+  }
+
+  if (isRecord(raw.glass)) {
+    const current = getSettings().glass;
+    const clamp = (value: unknown, fallback: number, min: number, max: number) =>
+      isCoordinate(value) ? Math.round(Math.min(max, Math.max(min, value))) : fallback;
+    const glass = raw.glass;
+    store.set('glass', {
+      blur: clamp(glass.blur, current.blur, GLASS_LIMITS.blur.min, GLASS_LIMITS.blur.max),
+      opacity: clamp(glass.opacity, current.opacity, GLASS_LIMITS.opacity.min, GLASS_LIMITS.opacity.max),
+      tint: clamp(glass.tint, current.tint, GLASS_LIMITS.tint.min, GLASS_LIMITS.tint.max),
+    });
   }
 
   if (isRecord(raw.clipboardPanel)) {
@@ -275,6 +298,11 @@ function registerIpc(): void {
 
   ipcMain.handle(IPC.widgetCapture, (_event, id: unknown) => (isWidgetId(id) ? wm.captureWidget(id) : null));
 
+  ipcMain.handle(IPC.widgetBackdrop, (event) => {
+    const id = wm.widgetIdForWebContents(event.sender);
+    return id ? wm.widgetBackdrop(id) : null;
+  });
+
   ipcMain.handle(IPC.panelToggle, () => clipboardPanel?.toggle());
 
   ipcMain.on(IPC.panelHide, () => clipboardPanel?.hide());
@@ -388,6 +416,8 @@ async function start(): Promise<void> {
 
   wm.watchDisplayChanges();
   if (wantsHidden) await waitForDisplayReady();
+  await captureDesktopBackdrop();
+  startBackdropWatcher(() => wm.broadcast(IPC.backdropChanged, Date.now()));
 
   for (const id of WIDGET_IDS) {
     const state = getSettings().widgets[id];

@@ -1,10 +1,12 @@
 import type { ComponentType } from 'react';
 import { isWidgetId, type WidgetId } from '../shared/widgets';
 import { WidgetProvider } from './state/WidgetProvider';
+import { AgendaWidget } from './widgets/Agenda/AgendaWidget';
 import { CalendarWidget } from './widgets/Calendar/CalendarWidget';
 import { ClockWidget } from './widgets/Clock/ClockWidget';
 import { DateCardWidget } from './widgets/DateCard/DateCardWidget';
 import { ReminderWidget } from './widgets/Reminder/ReminderWidget';
+import { RingsWidget } from './widgets/Rings/RingsWidget';
 import { SystemStatsWidget } from './widgets/SystemStats/SystemStatsWidget';
 import { WeatherWidget } from './widgets/Weather/WeatherWidget';
 
@@ -15,6 +17,8 @@ const RENDERERS: Record<WidgetId, ComponentType> = {
   systemStats: SystemStatsWidget,
   weather: WeatherWidget,
   reminder: ReminderWidget,
+  rings: RingsWidget,
+  agenda: AgendaWidget,
 };
 
 export function App() {

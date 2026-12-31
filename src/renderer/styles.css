@@ -121,6 +121,12 @@
 }
 
 @layer components {
+  .widget-shell {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+  }
+
   .card {
     position: relative;
     width: 100%;
@@ -554,8 +560,9 @@
   /* Weather */
   .weather-city {
     font: inherit;
-    font-size: 12px;
-    letter-spacing: 0.02em;
+    font-size: clamp(11px, 3.6cqw, 15px);
+    font-weight: 500;
+    letter-spacing: 0.01em;
     color: var(--fg);
     background: none;
     border: 0;
@@ -572,37 +579,278 @@
     color: var(--accent);
   }
 
+  .weather-aside {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 1cqw;
+    text-align: right;
+  }
+
   .weather-condition {
-    margin-top: 4px;
-    font-family: var(--font-mono);
-    font-size: 9px;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--muted);
+    font-family: "Inter", var(--font-sans);
+    font-size: clamp(9px, 3.2cqw, 12px);
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--fg);
+    white-space: nowrap;
   }
 
   .weather-temp {
-    font-size: 27cqw;
+    margin-top: 0.6cqw;
+    font-size: clamp(30px, 15cqw, 64px);
     font-weight: 300;
-    line-height: 0.85;
+    line-height: 0.95;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
   }
 
   .weather-range {
     font-family: var(--font-mono);
-    font-size: 9.5px;
-    letter-spacing: 0.12em;
+    font-size: clamp(8px, 2.8cqw, 11px);
+    letter-spacing: 0.08em;
     color: var(--muted);
-    padding-bottom: 3px;
     white-space: nowrap;
   }
 
   .weather-icon {
-    width: 15cqw;
-    min-width: 34px;
+    width: clamp(26px, 10cqw, 42px);
     height: auto;
+    color: var(--fg);
+    opacity: 0.92;
+  }
+
+  .weather-hours {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 1.6cqw;
+    padding-top: 2.2cqw;
+    border-top: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
+  }
+
+  .weather-hour {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.9cqw;
+    min-width: 0;
+  }
+
+  .weather-hour-time {
+    font-family: var(--font-mono);
+    font-size: clamp(8px, 2.8cqw, 11px);
+    color: var(--muted);
+    line-height: 1;
+  }
+
+  .weather-hour-icon {
+    width: clamp(15px, 5.2cqw, 24px);
+    height: auto;
+    color: color-mix(in srgb, var(--fg) 82%, transparent);
+  }
+
+  .weather-hour-temp {
+    font-size: clamp(9px, 3.2cqw, 13px);
+    font-weight: 500;
+    color: var(--fg);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Rings */
+  .card.rings-card {
+    font-family: "Inter", var(--font-sans);
+  }
+
+  .rings-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 3.2cqw;
+    width: 100%;
+  }
+
+  .ring-item {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.8cqw;
+  }
+
+  .ring-wrap {
+    position: relative;
+    width: min(46cqh, 21cqw);
+    max-width: 118px;
+    aspect-ratio: 1;
+  }
+
+  .ring-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .ring-track {
+    fill: none;
+    stroke: color-mix(in srgb, var(--fg) 14%, transparent);
+    stroke-width: 7;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--fg);
+    stroke-width: 7;
+    stroke-linecap: round;
+    transform: rotate(-90deg);
+    transform-origin: 50% 50%;
+    transition: stroke-dasharray 0.35s ease;
+  }
+
+  .ring-icon {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--fg);
+  }
+
+  .ring-icon svg {
+    width: 34%;
+    height: 34%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .ring-value {
+    font-size: clamp(11px, 4.2cqw, 16px);
+    font-weight: 500;
+    color: var(--fg);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Agenda */
+  .card.agenda-card {
+    font-family: "Inter", var(--font-sans);
+  }
+
+  .agenda-today,
+  .agenda-tomorrow {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .agenda-today-head {
+    display: flex;
+    align-items: baseline;
+    gap: 2.2cqw;
+    min-width: 0;
+  }
+
+  .agenda-weekday,
+  .agenda-heading {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: clamp(9px, 2.7cqw, 12px);
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--fg) 82%, transparent);
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .agenda-heading {
+    color: var(--muted);
+  }
+
+  .agenda-day {
+    font-size: clamp(26px, 11cqw, 42px);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .agenda-events {
+    display: flex;
+    flex-direction: column;
+    gap: 1.4cqw;
+    margin-top: 1.8cqw;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-right: 0.6cqw;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
+  }
+
+  .agenda-events::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .agenda-events::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--fg) 22%, transparent);
+  }
+
+  .agenda-events::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .agenda-event {
     flex: none;
+    display: flex;
+    align-items: flex-start;
+    gap: 1.6cqw;
+    min-width: 0;
+    padding: 1.4cqw 2cqw;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--fg) 8%, transparent);
+    animation: reminder-in 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .agenda-dot {
+    flex: none;
+    width: clamp(6px, 2.2cqw, 9px);
+    height: clamp(6px, 2.2cqw, 9px);
+    margin-top: clamp(3px, 1.1cqw, 5px);
+    border-radius: 50%;
+  }
+
+  .agenda-event-title {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: clamp(10px, 3cqw, 13px);
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--fg);
+  }
+
+  .agenda-event-time {
+    display: block;
+    margin-top: 0.2cqw;
+    font-size: clamp(8.5px, 2.6cqw, 11px);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .agenda-empty {
+    font-size: clamp(10px, 3cqw, 12px);
     color: var(--muted);
   }
 
@@ -1302,14 +1550,65 @@
     -webkit-backdrop-filter: none;
   }
 
-  .card[data-bg="glass"] {
-    background: color-mix(in srgb, var(--card) 55%, transparent);
-    border-color: color-mix(in srgb, var(--fg) 22%, transparent);
+  .card.glass[data-bg="glass"] {
+    --fg: #ffffff;
+    --muted: rgba(255, 255, 255, 0.82);
+    --faint: rgba(255, 255, 255, 0.52);
+    color: #ffffff;
+    text-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.4),
+      0 2px 14px rgba(0, 0, 0, 0.24);
+    background-color: transparent;
+    background-image:
+      linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.2) 0%,
+        rgba(255, 255, 255, 0.05) 26%,
+        rgba(255, 255, 255, 0) 56%
+      ),
+      linear-gradient(
+        180deg,
+        var(--glass-fill-strong, rgba(255, 255, 255, 0.14)) 0%,
+        var(--glass-fill, rgba(255, 255, 255, 0.1)) 100%
+      ),
+      var(--glass-backdrop-image, none);
+    background-position: center;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-top-color: rgba(255, 255, 255, 0.52);
+    border-left-color: rgba(255, 255, 255, 0.46);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 6px 20px rgba(0, 0, 0, 0.12);
-    backdrop-filter: blur(18px) saturate(1.2);
-    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      inset 0 0 24px rgba(255, 255, 255, 0.14),
+      0 6px 16px rgba(0, 0, 0, 0.24),
+      0 1px 4px rgba(0, 0, 0, 0.18);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .card.glass[data-bg="glass"] .widget-gear {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.26);
+    color: rgba(255, 255, 255, 0.86);
+  }
+
+  .card.glass[data-bg="glass"] .agenda-event {
+    border-radius: max(6px, calc(var(--widget-radius, 26px) * 0.36));
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .card.glass[data-bg="glass"] .weather-hour {
+    border-radius: max(6px, calc(var(--widget-radius, 26px) * 0.34));
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .card.glass[data-bg="glass"] .dc-bg {
+    display: none;
+  }
+
+  .card.glass[data-bg="glass"] .calendar-day[data-today="true"] > span {
+    text-shadow: none;
   }
 
   .card[data-bg="transparent"] {
@@ -1333,5 +1632,15 @@
   .card[data-bg="transparent"].reminder-card {
     --reminder-fg: var(--fg);
     --reminder-muted: color-mix(in srgb, var(--fg) 58%, transparent);
+  }
+
+  .card.glass[data-bg="glass"].system-card {
+    --system-stat: rgba(255, 255, 255, 0.74);
+    --system-value: #ffffff;
+  }
+
+  .card.glass[data-bg="glass"].reminder-card {
+    --reminder-fg: #ffffff;
+    --reminder-muted: rgba(255, 255, 255, 0.82);
   }
 }

@@ -1,11 +1,24 @@
 import { BrowserWindow, nativeTheme, screen, type WebContents } from 'electron';
 import path from 'node:path';
-import { defaultConfig, sizeForPreset, type SizePreset } from '../shared/config/index.js';
+import {
+  WIDGET_SHADOW_MARGIN,
+  defaultConfig,
+  sizeForPreset,
+  type SizePreset,
+} from '../shared/config/index.js';
 import { defaultWidgetState } from '../shared/config/settings.js';
 import { IPC } from '../shared/ipc.js';
-import type { ResizeEdge, SettingsSnapshot, WidgetBounds, WidgetContext, WidgetState } from '../shared/types.js';
+import type {
+  GlassBackdrop,
+  ResizeEdge,
+  SettingsSnapshot,
+  WidgetBounds,
+  WidgetContext,
+  WidgetState,
+} from '../shared/types.js';
 import { WIDGETS, WIDGET_IDS, type WidgetDefinition, type WidgetId } from '../shared/widgets.js';
 import { debounce } from './debounce.js';
+import { glassBackdropForBounds, refreshDesktopBackdrop } from './desktopBackdrop.js';
 import { DEV_SERVER_URL, PRELOAD_PATH, RENDERER_DIR } from './paths.js';
 import { getSettingsWindow } from './settingsWindow.js';
 import {
@@ -19,6 +32,8 @@ import {
 } from './settings.js';
 
 const LINUX = process.platform === 'linux';
+const MAC = process.platform === 'darwin';
+const WINDOWS = process.platform === 'win32';
 const RENDERER_PATH = path.join(RENDERER_DIR, 'widget.html');
 
 const windows = new Map<WidgetId, BrowserWindow>();
@@ -36,6 +51,8 @@ export function buildContext(id: WidgetId): WidgetContext {
     theme: settings.theme,
     resolvedTheme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
     locked: settings.locked || config.locked === true,
+    widgetBackground: settings.widgetBackground,
+    glass: settings.glass,
     weather: settings.weather,
     config,
   };
@@ -84,6 +101,25 @@ function clampToDisplay(bounds: WidgetBounds): WidgetBounds {
   const x = Math.min(Math.max(bounds.x, area.x), Math.max(area.x, area.x + area.width - width));
   const y = Math.min(Math.max(bounds.y, area.y), Math.max(area.y, area.y + area.height - height));
   return { x, y, width, height };
+}
+
+/** Window geometry includes a transparent margin for the outer drop shadow. */
+function toWindowBounds(bounds: WidgetBounds): WidgetBounds {
+  return {
+    x: bounds.x - WIDGET_SHADOW_MARGIN,
+    y: bounds.y - WIDGET_SHADOW_MARGIN,
+    width: bounds.width + WIDGET_SHADOW_MARGIN * 2,
+    height: bounds.height + WIDGET_SHADOW_MARGIN * 2,
+  };
+}
+
+function toWidgetBounds(bounds: WidgetBounds): WidgetBounds {
+  return {
+    x: bounds.x + WIDGET_SHADOW_MARGIN,
+    y: bounds.y + WIDGET_SHADOW_MARGIN,
+    width: Math.max(1, bounds.width - WIDGET_SHADOW_MARGIN * 2),
+    height: Math.max(1, bounds.height - WIDGET_SHADOW_MARGIN * 2),
+  };
 }
 
 let spawnCursor: { x: number; y: number } | null = null;
@@ -148,9 +184,9 @@ export function createWidget(id: WidgetId): BrowserWindow {
   const locked = getSettings().locked || config.locked === true;
 
   const win = new BrowserWindow({
-    ...bounds,
-    minWidth: definition.minWidth,
-    minHeight: definition.minHeight,
+    ...toWindowBounds(bounds),
+    minWidth: definition.minWidth + WIDGET_SHADOW_MARGIN * 2,
+    minHeight: definition.minHeight + WIDGET_SHADOW_MARGIN * 2,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -162,6 +198,8 @@ export function createWidget(id: WidgetId): BrowserWindow {
     skipTaskbar: true,
     acceptFirstMouse: true,
     show: false,
+    ...(MAC ? { vibrancy: 'under-window' as const, visualEffectState: 'active' as const } : {}),
+    ...(WINDOWS ? { backgroundMaterial: 'acrylic' as const } : {}),
     ...(LINUX ? { type: 'desktop' as const } : {}),
     webPreferences: {
       preload: PRELOAD_PATH,
@@ -196,7 +234,7 @@ export function createWidget(id: WidgetId): BrowserWindow {
 
   const persist = debounce(() => {
     if (win.isDestroyed() || !dirtyWindows.has(id)) return;
-    patchWidgetState(id, win.getBounds());
+    patchWidgetState(id, toWidgetBounds(win.getBounds()));
     dirtyWindows.delete(id);
   }, 250);
 
@@ -216,7 +254,7 @@ export function createWidget(id: WidgetId): BrowserWindow {
   win.on('resized', handleGeometry);
   win.on('close', () => {
     if (win.isDestroyed() || !dirtyWindows.has(id)) return;
-    patchWidgetState(id, win.getBounds());
+    patchWidgetState(id, toWidgetBounds(win.getBounds()));
     dirtyWindows.delete(id);
   });
   win.on('closed', () => {
@@ -237,14 +275,14 @@ export function createWidget(id: WidgetId): BrowserWindow {
     const state = readWidgetState(id);
     if (state) {
       const target = clampToDisplay(state);
-      const current = win.getBounds();
+      const current = toWidgetBounds(win.getBounds());
       if (
         current.x !== target.x ||
         current.y !== target.y ||
         current.width !== target.width ||
         current.height !== target.height
       ) {
-        win.setBounds(target);
+        win.setBounds(toWindowBounds(target));
       }
     }
 
@@ -268,13 +306,14 @@ export function reclampAll(): void {
     if (!state) continue;
 
     const target = clampToDisplay(state);
+    const current = toWidgetBounds(win.getBounds());
     if (
-      target.x !== state.x ||
-      target.y !== state.y ||
-      target.width !== state.width ||
-      target.height !== state.height
+      target.x !== current.x ||
+      target.y !== current.y ||
+      target.width !== current.width ||
+      target.height !== current.height
     ) {
-      win.setBounds(target);
+      win.setBounds(toWindowBounds(target));
       patchWidgetState(id, target);
       reapplyDesktopProps(win, id);
     }
@@ -290,6 +329,9 @@ export function watchDisplayChanges(): void {
     displayTimer = setTimeout(() => {
       displayTimer = null;
       reclampAll();
+      void refreshDesktopBackdrop()
+        .catch(() => {})
+        .finally(() => broadcast(IPC.backdropChanged, Date.now()));
     }, 400);
   };
 
@@ -302,7 +344,7 @@ export function watchDisplayChanges(): void {
 export function flushWidgetState(): void {
   for (const [id, win] of windows) {
     if (win.isDestroyed() || !dirtyWindows.has(id)) continue;
-    patchWidgetState(id, win.getBounds());
+    patchWidgetState(id, toWidgetBounds(win.getBounds()));
     dirtyWindows.delete(id);
   }
 }
@@ -396,9 +438,14 @@ export function applyWidgetSize(id: WidgetId, preset: SizePreset, custom?: { wid
 
   const win = windows.get(id);
   if (win && !win.isDestroyed()) {
-    const [x, y] = win.getPosition();
-    const bounds = clampToDisplay({ x, y, width: dims.width, height: dims.height });
-    win.setBounds(bounds);
+    const [windowX, windowY] = win.getPosition();
+    const bounds = clampToDisplay({
+      x: windowX + WIDGET_SHADOW_MARGIN,
+      y: windowY + WIDGET_SHADOW_MARGIN,
+      width: dims.width,
+      height: dims.height,
+    });
+    win.setBounds(toWindowBounds(bounds));
     patchWidgetState(id, bounds);
     return;
   }
@@ -414,10 +461,26 @@ export async function captureWidget(id: WidgetId): Promise<string | null> {
   if (!win || win.isDestroyed() || !win.isVisible()) return null;
   try {
     const image = await win.webContents.capturePage();
-    return image.isEmpty() ? null : image.toDataURL();
+    if (image.isEmpty()) return null;
+    const scale = screen.getDisplayMatching(win.getBounds()).scaleFactor;
+    const margin = Math.round(WIDGET_SHADOW_MARGIN * scale);
+    const size = image.getSize();
+    const cropped = image.crop({
+      x: margin,
+      y: margin,
+      width: Math.max(1, size.width - margin * 2),
+      height: Math.max(1, size.height - margin * 2),
+    });
+    return cropped.isEmpty() ? null : cropped.toDataURL();
   } catch {
     return null;
   }
+}
+
+export function widgetBackdrop(id: WidgetId): GlassBackdrop | null {
+  const win = windows.get(id);
+  if (!win || win.isDestroyed()) return null;
+  return glassBackdropForBounds(toWidgetBounds(win.getBounds()));
 }
 
 /** Resets config + size to defaults, keeping visibility and position. */
@@ -431,9 +494,14 @@ export function resetWidgets(id?: WidgetId): void {
     const win = windows.get(widgetId);
 
     if (win && !win.isDestroyed()) {
-      const [x, y] = win.getPosition();
-      const bounds = clampToDisplay({ x, y, width: definition.width, height: definition.height });
-      win.setBounds(bounds);
+      const [windowX, windowY] = win.getPosition();
+      const bounds = clampToDisplay({
+        x: windowX + WIDGET_SHADOW_MARGIN,
+        y: windowY + WIDGET_SHADOW_MARGIN,
+        width: definition.width,
+        height: definition.height,
+      });
+      win.setBounds(toWindowBounds(bounds));
       writeWidgetState(widgetId, { ...bounds, visible: true, config });
       win.setResizable(!getSettings().locked);
     } else {
@@ -463,14 +531,14 @@ export function beginDrag(id: WidgetId, screenX: number, screenY: number): void 
   const win = windows.get(id);
   if (!win || win.isDestroyed()) return;
 
-  const [x, y] = win.getPosition();
-  const current = win.getBounds();
+  const [windowX, windowY] = win.getPosition();
+  const current = toWidgetBounds(win.getBounds());
   // Prefer the persisted size: the live bounds include the fractional-scale
   // inflation and would otherwise bake it in on every drag.
   const stored = readWidgetState(id);
   drag = {
     id,
-    origin: { x, y },
+    origin: { x: windowX + WIDGET_SHADOW_MARGIN, y: windowY + WIDGET_SHADOW_MARGIN },
     start: { x: screenX, y: screenY },
     size: { width: stored?.width ?? current.width, height: stored?.height ?? current.height },
   };
@@ -484,12 +552,14 @@ export function updateDrag(id: WidgetId, screenX: number, screenY: number): void
   // Fractional scaling makes a plain move inflate the window by a few pixels,
   // so pin the intended size while relocating it.
   win.setBounds(
-    clampToDisplay({
-      x: drag.origin.x + Math.round(screenX - drag.start.x),
-      y: drag.origin.y + Math.round(screenY - drag.start.y),
-      width: drag.size.width,
-      height: drag.size.height,
-    }),
+    toWindowBounds(
+      clampToDisplay({
+        x: drag.origin.x + Math.round(screenX - drag.start.x),
+        y: drag.origin.y + Math.round(screenY - drag.start.y),
+        width: drag.size.width,
+        height: drag.size.height,
+      }),
+    ),
   );
 }
 
@@ -501,7 +571,7 @@ export function endDrag(): void {
   const win = windows.get(finished.id);
   if (!win || win.isDestroyed()) return;
 
-  const bounds = win.getBounds();
+  const bounds = toWidgetBounds(win.getBounds());
   patchWidgetState(finished.id, {
     x: bounds.x,
     y: bounds.y,
@@ -531,12 +601,12 @@ export function beginResize(id: WidgetId, edge: string, screenX: number, screenY
   const config = getWidgetConfig(id);
   if (getSettings().locked || config.locked === true) return;
 
-  const [x, y] = win.getPosition();
+  const [windowX, windowY] = win.getPosition();
   const stored = readWidgetState(id);
-  const live = win.getBounds();
+  const live = toWidgetBounds(win.getBounds());
   const origin: WidgetBounds = {
-    x,
-    y,
+    x: windowX + WIDGET_SHADOW_MARGIN,
+    y: windowY + WIDGET_SHADOW_MARGIN,
     width: stored?.width ?? live.width,
     height: stored?.height ?? live.height,
   };
@@ -584,7 +654,7 @@ export function updateResize(screenX: number, screenY: number): void {
 
   const bounds = clampToDisplay({ x, y, width, height });
   state.last = bounds;
-  win.setBounds(bounds);
+  win.setBounds(toWindowBounds(bounds));
 }
 
 export function endResize(): void {

@@ -1,3 +1,4 @@
+import type { GlobalBackground } from './config/common.js';
 import type { WidgetConfig } from './config/types.js';
 import type {
   ClipboardHistoryItem,
@@ -33,6 +34,15 @@ export interface WidgetBounds {
   height: number;
 }
 
+export interface GlassSettings {
+  /** Backdrop blur radius in CSS pixels. */
+  blur: number;
+  /** White/tinted fill opacity in percent. */
+  opacity: number;
+  /** Accent tint mixed into the fill, 0 = pure white. */
+  tint: number;
+}
+
 export interface WidgetState extends WidgetBounds {
   visible: boolean;
   config: WidgetConfig;
@@ -43,6 +53,8 @@ export type Settings = {
   locked: boolean;
   autostart: boolean;
   keepDockIcon: boolean;
+  widgetBackground: GlobalBackground;
+  glass: GlassSettings;
   weather: WeatherSettings;
   clipboardPanel: ClipboardPanelSettings;
   widgets: Partial<Record<WidgetId, WidgetState>>;
@@ -71,6 +83,14 @@ export interface SystemStats {
   cpu: number;
   memory: number;
   disk: number;
+  battery: number | null;
+}
+
+export interface HourlyWeather {
+  time: string;
+  temperature: number;
+  code: number;
+  isDay: boolean;
 }
 
 export interface WeatherSnapshot {
@@ -83,6 +103,7 @@ export interface WeatherSnapshot {
   isDay: boolean;
   units: WeatherUnits;
   updatedAt: number;
+  hourly: HourlyWeather[];
 }
 
 export interface WidgetContext {
@@ -91,6 +112,8 @@ export interface WidgetContext {
   resolvedTheme: ResolvedTheme;
   /** Effective lock: the global setting OR this widget's own toggle. */
   locked: boolean;
+  widgetBackground: GlobalBackground;
+  glass: GlassSettings;
   weather: WeatherSettings;
   config: WidgetConfig;
 }
@@ -106,6 +129,12 @@ export interface CityResult {
   error?: string;
 }
 
+/** Screenshot crop behind a glass widget, with the blur-padding around it. */
+export interface GlassBackdrop {
+  image: string;
+  pad: { left: number; top: number; right: number; bottom: number };
+}
+
 export interface SettingsSnapshot {
   settings: Settings;
   resolvedTheme: ResolvedTheme;
@@ -116,6 +145,8 @@ export interface SettingsPatch {
   locked?: boolean;
   autostart?: boolean;
   keepDockIcon?: boolean;
+  widgetBackground?: GlobalBackground;
+  glass?: Partial<GlassSettings>;
   weather?: Partial<WeatherSettings>;
   clipboardPanel?: Partial<ClipboardPanelSettings>;
 }
@@ -165,6 +196,8 @@ export interface WidgetApi {
   resetWidgets(id?: WidgetId): Promise<SettingsSnapshot>;
   reloadWidgets(): Promise<void>;
   captureWidget(id: WidgetId): Promise<string | null>;
+  getWidgetBackdrop(): Promise<GlassBackdrop | null>;
+  onBackdropChange(callback: () => void): () => void;
   openSettings(): Promise<void>;
   quitApp(): Promise<void>;
 

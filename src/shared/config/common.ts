@@ -4,6 +4,34 @@ export const SIZE_PRESETS = ['small', 'medium', 'large', 'custom'] as const;
 
 export type SizePreset = (typeof SIZE_PRESETS)[number];
 
+export const BACKGROUND_MODES = ['auto', 'solid', 'glass', 'transparent'] as const;
+
+export type BackgroundMode = (typeof BACKGROUND_MODES)[number];
+
+/** App-wide background applied to widgets set to App default. */
+export const GLOBAL_BACKGROUNDS = ['glass', 'solid', 'transparent'] as const;
+
+export type GlobalBackground = (typeof GLOBAL_BACKGROUNDS)[number];
+
+export function isBackgroundMode(value: unknown): value is BackgroundMode {
+  return typeof value === 'string' && (BACKGROUND_MODES as readonly string[]).includes(value);
+}
+
+export function isGlobalBackground(value: unknown): value is GlobalBackground {
+  return typeof value === 'string' && (GLOBAL_BACKGROUNDS as readonly string[]).includes(value);
+}
+
+export const GLASS_LIMITS = {
+  blur: { min: 0, max: 40 },
+  opacity: { min: 2, max: 30 },
+  tint: { min: 0, max: 100 },
+} as const;
+
+export const DEFAULT_GLASS = { blur: 24, opacity: 12, tint: 0 } as const;
+
+/** Transparent margin around each widget card so the outer drop shadow can render. */
+export const WIDGET_SHADOW_MARGIN = 28;
+
 export const SIZE_SCALES: Record<Exclude<SizePreset, 'custom'>, number> = {
   small: 0.85,
   medium: 1,
@@ -45,10 +73,11 @@ export function cosmeticFields(): ConfigField[] {
     {
       key: 'background',
       label: 'Background',
+      description: 'App default follows Appearance → Widget background.',
       type: 'select',
       default: 'auto',
       options: [
-        { value: 'auto', label: 'Widget default' },
+        { value: 'auto', label: 'App default' },
         { value: 'solid', label: 'Solid' },
         { value: 'glass', label: 'Glass' },
         { value: 'transparent', label: 'Transparent' },

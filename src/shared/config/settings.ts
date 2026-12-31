@@ -1,6 +1,7 @@
 import type { Settings, ThemeMode, WidgetBounds, WidgetState } from '../types.js';
 import type { ClipboardPanelSettings } from '../clipboard-panel/types.js';
 import { WIDGETS, WIDGET_IDS, type WidgetId } from '../widgets.js';
+import { DEFAULT_GLASS, GLASS_LIMITS, isGlobalBackground } from './common.js';
 import { defaultConfig, isHexColor, isRecord, sanitizeConfig } from './values.js';
 
 export const CLIPBOARD_PANEL_DEFAULTS: ClipboardPanelSettings = {
@@ -15,6 +16,8 @@ export const DEFAULT_SETTINGS: Settings = {
   locked: false,
   autostart: true,
   keepDockIcon: false,
+  widgetBackground: 'glass',
+  glass: { ...DEFAULT_GLASS },
   weather: { city: '', latitude: null, longitude: null, units: 'metric' },
   clipboardPanel: CLIPBOARD_PANEL_DEFAULTS,
   widgets: {},
@@ -24,6 +27,10 @@ const MODES: ThemeMode[] = ['dark', 'light', 'system'];
 
 function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
+}
+
+function clamped(value: unknown, fallback: number, min: number, max: number): number {
+  return finite(value) ? Math.round(Math.min(max, Math.max(min, value))) : fallback;
 }
 
 export function sanitizeWidgetState(id: WidgetId, raw: unknown): WidgetState | undefined {
@@ -50,6 +57,7 @@ export function defaultWidgetState(id: WidgetId, bounds: WidgetBounds, visible =
 export function sanitizeSettings(raw: unknown): Settings {
   const source = isRecord(raw) ? raw : {};
   const theme = isRecord(source.theme) ? source.theme : {};
+  const glass = isRecord(source.glass) ? source.glass : {};
   const weather = isRecord(source.weather) ? source.weather : {};
   const widgets = isRecord(source.widgets) ? source.widgets : {};
   const clipboardPanel = isRecord(source.clipboardPanel) ? source.clipboardPanel : {};
@@ -68,6 +76,19 @@ export function sanitizeSettings(raw: unknown): Settings {
     locked: source.locked === true,
     autostart: typeof source.autostart === 'boolean' ? source.autostart : DEFAULT_SETTINGS.autostart,
     keepDockIcon: source.keepDockIcon === true,
+    widgetBackground: isGlobalBackground(source.widgetBackground)
+      ? source.widgetBackground
+      : DEFAULT_SETTINGS.widgetBackground,
+    glass: {
+      blur: clamped(glass.blur, DEFAULT_GLASS.blur, GLASS_LIMITS.blur.min, GLASS_LIMITS.blur.max),
+      opacity: clamped(
+        glass.opacity,
+        DEFAULT_GLASS.opacity,
+        GLASS_LIMITS.opacity.min,
+        GLASS_LIMITS.opacity.max,
+      ),
+      tint: clamped(glass.tint, DEFAULT_GLASS.tint, GLASS_LIMITS.tint.min, GLASS_LIMITS.tint.max),
+    },
     weather: {
       city: typeof weather.city === 'string' ? weather.city.trim().slice(0, 120) : '',
       latitude: finite(weather.latitude) ? weather.latitude : null,
