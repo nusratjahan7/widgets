@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { REPEAT_LABELS, dateKey, formatClock } from '../shared/reminders';
 import type { Reminder, ReminderRepeat } from '../shared/types';
 import { applyTheme } from './lib/theme';
+import { SelectControl } from './settings/SelectControl';
 
 const REPEATS = Object.keys(REPEAT_LABELS) as ReminderRepeat[];
+const REPEAT_OPTIONS = REPEATS.map((value) => ({ value, label: REPEAT_LABELS[value] }));
 
 function query(name: string): string {
   return new URLSearchParams(window.location.search).get(name) ?? '';
@@ -221,20 +223,15 @@ export function ReminderEditor() {
           </div>
 
           <div className="reminder-form-row">
-            <label className="reminder-form-field">
+            <div className="reminder-form-field">
               <span>Repeat</span>
-              <select
-                className="settings-select"
+              <SelectControl
                 value={repeat}
-                onChange={(event) => setRepeat(event.target.value as ReminderRepeat)}
-              >
-                {REPEATS.map((value) => (
-                  <option key={value} value={value}>
-                    {REPEAT_LABELS[value]}
-                  </option>
-                ))}
-              </select>
-            </label>
+                ariaLabel="Repeat"
+                options={REPEAT_OPTIONS}
+                onChange={(value) => setRepeat(value as ReminderRepeat)}
+              />
+            </div>
             <label className="reminder-form-field">
               <span>Remind me before</span>
               <input
