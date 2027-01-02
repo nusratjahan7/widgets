@@ -11,7 +11,9 @@ import {
   type PanelUseRequest,
 } from '../../shared/clipboard-panel/types.js';
 import { DEV_SERVER_URL, PRELOAD_PATH, RENDERER_DIR } from '../paths.js';
+import { captureScreenFrame, glassBackdropFromFrame, type ScreenFrame } from '../desktopBackdrop.js';
 import { sessionIsX11 } from '../x11.js';
+import type { GlassBackdrop } from '../../shared/types.js';
 import { setPanelWindow, sendToPanel } from './bridge.js';
 import * as history from './history.js';
 import * as recents from './recents.js';
@@ -28,6 +30,8 @@ const BLUR_GRACE_MS = 150;
 const PASTE_DELAY_MS = 120;
 
 const ON_LINUX = process.platform === 'linux';
+const ON_MAC = process.platform === 'darwin';
+const ON_WIN = process.platform === 'win32';
 
 /**
  * A notification-type window is kept out of the taskbar/pager and never treated
@@ -56,6 +60,8 @@ export class ClipboardPanelController {
   private lastHiddenAt = 0;
   private pasting = false;
   private started = false;
+  private liveFrame: ScreenFrame | null = null;
+  private suppressBlurHide = false;
   private drag: { origin: { x: number; y: number }; start: { x: number; y: number } } | null = null;
   private readonly keyCapture = new PanelKeyCapture();
 
@@ -83,6 +89,7 @@ export class ClipboardPanelController {
 
   applySettings(next: ClipboardPanelSettings): void {
     const wasRunning = this.watcher.running;
+    const backgroundChanged = next.background !== this.settings.background;
     this.settings = next;
 
     if (next.historyEnabled && !wasRunning) this.watcher.start();
@@ -90,6 +97,14 @@ export class ClipboardPanelController {
 
     void detectPasteTool(true);
 
+    if (backgroundChanged) {
+      this.applyWindowBackground();
+      if (next.background === 'glass') void this.refreshLiveFrame();
+      else {
+        this.liveFrame = null;
+        sendToPanel(IPC.backdropChanged, Date.now());
+      }
+    }
     if (!next.enabled) this.hide();
   }
 
@@ -109,6 +124,10 @@ export class ClipboardPanelController {
     const win = this.ensureWindow();
 
     this.position(win);
+    this.liveFrame =
+      this.settings.background === 'glass' && ON_LINUX
+        ? await captureScreenFrame(win.getBounds())
+        : null;
     this.shownAt = Date.now();
 
     // Re-assert on every show: some window managers drop the hint between shows.
@@ -134,6 +153,7 @@ export class ClipboardPanelController {
   hide(): void {
     this.lastHiddenAt = Date.now();
     this.drag = null;
+    this.liveFrame = null;
     this.keyCapture.stop();
     const win = this.win;
     if (!win || win.isDestroyed()) return;
@@ -196,6 +216,41 @@ export class ClipboardPanelController {
 
   endDrag(): void {
     this.drag = null;
+    sendToPanel(IPC.backdropChanged, Date.now());
+  }
+
+  backdrop(): GlassBackdrop | null {
+    const win = this.win;
+    if (!win || win.isDestroyed() || !this.liveFrame) return null;
+    return glassBackdropFromFrame(this.liveFrame, win.getBounds());
+  }
+
+  private async refreshLiveFrame(): Promise<void> {
+    const win = this.win;
+    if (!ON_LINUX || !win || win.isDestroyed() || !win.isVisible()) return;
+    if (this.settings.background !== 'glass') return;
+
+    this.suppressBlurHide = true;
+    win.hide();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    try {
+      this.liveFrame = await captureScreenFrame(win.getBounds());
+    } finally {
+      this.suppressBlurHide = false;
+    }
+
+    if (win.isDestroyed() || !this.settings.enabled) return;
+    win.showInactive();
+    this.shownAt = Date.now();
+    sendToPanel(IPC.backdropChanged, Date.now());
+  }
+
+  private applyWindowBackground(): void {
+    const win = this.win;
+    if (!win || win.isDestroyed()) return;
+    const glass = this.settings.background === 'glass';
+    if (ON_MAC) win.setVibrancy(glass ? 'under-window' : null);
+    if (ON_WIN) win.setBackgroundMaterial(glass ? 'acrylic' : 'none');
   }
 
   status(): ClipboardPanelStatus {
@@ -274,6 +329,7 @@ export class ClipboardPanelController {
   stop(): void {
     this.watcher.stop();
     this.drag = null;
+    this.liveFrame = null;
     this.keyCapture.stop();
     const win = this.win;
     this.win = null;
@@ -397,6 +453,12 @@ export class ClipboardPanelController {
       alwaysOnTop: true,
       acceptFirstMouse: true,
       show: false,
+      ...(ON_MAC && this.settings.background === 'glass'
+        ? { vibrancy: 'under-window' as const, visualEffectState: 'active' as const }
+        : {}),
+      ...(ON_WIN && this.settings.background === 'glass'
+        ? { backgroundMaterial: 'acrylic' as const }
+        : {}),
       webPreferences: {
         preload: PRELOAD_PATH,
         contextIsolation: true,
@@ -419,7 +481,7 @@ export class ClipboardPanelController {
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
     win.on('blur', () => {
-      if (this.pasting) return;
+      if (this.pasting || this.suppressBlurHide) return;
       if (Date.now() - this.shownAt < BLUR_GRACE_MS) return;
       if (Date.now() - this.lastHiddenAt < BLUR_GRACE_MS) return;
       this.hide();

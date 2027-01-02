@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PanelTab, PanelUseRequest } from '../../shared/clipboard-panel/types';
+import type { SettingsSnapshot } from '../../shared/types';
+import { glassFill, renderGlassBackdrop } from '../lib/glass';
 import { EmojiTab } from './tabs/EmojiTab';
 import { GifTab } from './tabs/GifTab';
 import { HistoryTab } from './tabs/HistoryTab';
@@ -49,6 +51,78 @@ export function PanelApp() {
   const [tab, setTab] = useState<PanelTab>('history');
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
+  const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
+  const [backdrop, setBackdrop] = useState<string | null>(null);
+  const backdropRun = useRef(0);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      window.widgets
+        .getSettings()
+        .then((next) => {
+          if (alive) setSnapshot(next);
+        })
+        .catch(() => {});
+    };
+
+    load();
+    const offSettings = window.widgets.onSettingsSnapshot(setSnapshot);
+    const offShown = window.widgets.onClipboardPanelShown(load);
+    return () => {
+      alive = false;
+      offSettings();
+      offShown();
+    };
+  }, []);
+
+  const background = snapshot?.settings.clipboardPanel.background ?? 'solid';
+  const glass = snapshot?.settings.glass;
+  const blur = typeof glass?.blur === 'number' ? glass.blur : 24;
+  const fill = glassFill(
+    snapshot?.settings.theme.accent ?? '#8b7ed6',
+    typeof glass?.opacity === 'number' ? glass.opacity : 12,
+    typeof glass?.tint === 'number' ? glass.tint : 0,
+  );
+
+  const refreshBackdrop = useCallback(() => {
+    const run = ++backdropRun.current;
+    if (background !== 'glass') {
+      setBackdrop(null);
+      return;
+    }
+
+    window.widgets
+      .getPanelBackdrop()
+      .then(async (crop) => {
+        if (backdropRun.current !== run) return;
+        if (!crop) {
+          setBackdrop(null);
+          return;
+        }
+        const next = await renderGlassBackdrop(
+          crop,
+          Math.max(1, window.innerWidth),
+          Math.max(1, window.innerHeight),
+          blur,
+        );
+        if (backdropRun.current === run) setBackdrop(next);
+      })
+      .catch(() => {
+        if (backdropRun.current === run) setBackdrop(null);
+      });
+  }, [background, blur]);
+
+  useEffect(() => {
+    refreshBackdrop();
+    const offBackdrop = window.widgets.onBackdropChange(refreshBackdrop);
+    const offShown = window.widgets.onClipboardPanelShown(refreshBackdrop);
+    return () => {
+      backdropRun.current += 1;
+      offBackdrop();
+      offShown();
+    };
+  }, [refreshBackdrop]);
 
   const useItem = useCallback((request: PanelUseRequest) => {
     void window.widgets.useClipboardPanelItem(request);
@@ -63,6 +137,11 @@ export function PanelApp() {
   const focusSearch = useCallback(() => {
     searchRef.current?.focus();
   }, []);
+
+  const toggleBackground = useCallback(() => {
+    const next = background === 'glass' ? 'solid' : 'glass';
+    void window.widgets.setSettings({ clipboardPanel: { background: next } });
+  }, [background]);
 
   const changeTab = useCallback((next: PanelTab) => {
     setTab(next);
@@ -131,10 +210,24 @@ export function PanelApp() {
     return () => window.removeEventListener('keydown', onKey);
   }, [tab, query, changeTab]);
 
+  const isGlass = background === 'glass';
+  const cardStyle = isGlass
+    ? ({
+        '--glass-backdrop-image': backdrop ? `url("${backdrop}")` : 'none',
+        '--glass-fill': fill.fill,
+        '--glass-fill-strong': fill.fillStrong,
+      } as CSSProperties)
+    : undefined;
+
   return (
     <div className="cp-root">
-      <div className="cp-card">
-        <Tabs tab={tab} onChange={changeTab} />
+      <div className="cp-card" data-bg={background} style={cardStyle}>
+        <Tabs
+          tab={tab}
+          onChange={changeTab}
+          background={background}
+          onToggleBackground={toggleBackground}
+        />
 
         <div className="cp-body">
           {canSearch && (

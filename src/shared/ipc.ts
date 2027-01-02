@@ -61,6 +61,7 @@ export const IPC = {
   panelHistoryClear: 'panel:history-clear',
   panelHistoryPin: 'panel:history-pin',
   panelKlipy: 'panel:klipy',
+  panelBackdrop: 'panel:backdrop',
 } as const;
 
 export type IpcChannels = typeof IPC;

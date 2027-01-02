@@ -17,6 +17,18 @@ export const clipboardPanelConfig: ConfigField[] = [
     default: CLIPBOARD_PANEL_DEFAULTS.enabled,
   },
   {
+    key: 'background',
+    label: 'Panel background',
+    description:
+      'Solid keeps the current opaque surface. Glass blurs the desktop wallpaper behind the panel, like glass widgets.',
+    type: 'select',
+    default: CLIPBOARD_PANEL_DEFAULTS.background,
+    options: [
+      { value: 'solid', label: 'Solid' },
+      { value: 'glass', label: 'Glass' },
+    ],
+  },
+  {
     key: 'historyEnabled',
     label: 'Watch clipboard history',
     description:

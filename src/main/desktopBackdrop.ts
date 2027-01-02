@@ -21,14 +21,16 @@ const WATCH_INTERVAL_MS = 4000;
 const execFileAsync = promisify(execFile);
 const WALLPAPER_SCHEMAS = ['org.cinnamon.desktop.background', 'org.gnome.desktop.background'];
 
-interface DesktopShot {
-  image: NativeImage;
-  display: Display;
-}
+interface DesktopShot extends ScreenFrame {}
 
 interface WallpaperInfo {
   path: string;
   options: string;
+}
+
+export interface ScreenFrame {
+  image: NativeImage;
+  display: Display;
 }
 
 const shots = new Map<number, DesktopShot>();
@@ -294,16 +296,41 @@ export function startBackdropWatcher(onChange: () => void): void {
   timer.unref?.();
 }
 
-/** Crops the captured desktop behind `bounds` and encodes it for the renderer. */
-export function glassBackdropForBounds(bounds: WidgetBounds): GlassBackdrop | null {
+/** Captures what is currently on screen for the display containing `bounds`. */
+export async function captureScreenFrame(bounds: WidgetBounds): Promise<ScreenFrame | null> {
+  if (process.platform !== 'linux' || !sessionIsX11()) return null;
   const display = screen.getDisplayMatching(bounds);
-  const shot = shots.get(display.id);
-  if (!shot) return null;
+  try {
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: {
+        width: Math.max(1, Math.round(display.bounds.width)),
+        height: Math.max(1, Math.round(display.bounds.height)),
+      },
+      fetchWindowIcons: false,
+    });
+    const matched = pickSource([display], sources);
+    const source = matched.get(display.id) ?? sources[0];
+    if (!source || source.thumbnail.isEmpty()) return null;
 
-  const size = shot.image.getSize();
+    const image = source.thumbnail.resize({
+      width: Math.max(1, Math.round(display.bounds.width)),
+      height: Math.max(1, Math.round(display.bounds.height)),
+      quality: 'good',
+    });
+    return { image, display };
+  } catch (error) {
+    console.warn('[backdrop] live screen capture failed:', error);
+    return null;
+  }
+}
+
+/** Crops the captured desktop behind `bounds` and encodes it for the renderer. */
+export function glassBackdropFromFrame(frame: ScreenFrame, bounds: WidgetBounds): GlassBackdrop | null {
+  const size = frame.image.getSize();
   if (size.width === 0 || size.height === 0) return null;
 
-  const { bounds: area } = shot.display;
+  const { bounds: area } = frame.display;
   const scaleX = size.width / area.width;
   const scaleY = size.height / area.height;
   const left = bounds.x - area.x;
@@ -319,7 +346,7 @@ export function glassBackdropForBounds(bounds: WidgetBounds): GlassBackdrop | nu
   const y = Math.max(0, Math.min(size.height - 1, Math.round(cropTop * scaleY)));
   const width = Math.min(size.width - x, Math.max(1, Math.round((cropRight - cropLeft) * scaleX)));
   const height = Math.min(size.height - y, Math.max(1, Math.round((cropBottom - cropTop) * scaleY)));
-  const cropped = shot.image.crop({ x, y, width, height });
+  const cropped = frame.image.crop({ x, y, width, height });
   if (cropped.isEmpty()) return null;
 
   return {
@@ -331,4 +358,12 @@ export function glassBackdropForBounds(bounds: WidgetBounds): GlassBackdrop | nu
       bottom: Math.max(0, cropBottom - (top + bounds.height)),
     },
   };
+}
+
+/** Crops the captured desktop behind `bounds` and encodes it for the renderer. */
+export function glassBackdropForBounds(bounds: WidgetBounds): GlassBackdrop | null {
+  const display = screen.getDisplayMatching(bounds);
+  const shot = shots.get(display.id);
+  if (!shot) return null;
+  return glassBackdropFromFrame(shot, bounds);
 }

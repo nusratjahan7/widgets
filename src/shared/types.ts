@@ -258,4 +258,5 @@ export interface WidgetApi {
   getPanelRecents(): Promise<PanelRecentItem[]>;
   onPanelRecents(callback: (items: PanelRecentItem[]) => void): () => void;
   searchKlipy(query: string): Promise<KlipySearchResult>;
+  getPanelBackdrop(): Promise<GlassBackdrop | null>;
 }

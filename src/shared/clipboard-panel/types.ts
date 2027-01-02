@@ -64,8 +64,11 @@ export interface KlipySearchResult {
   results: KlipyResult[];
 }
 
+export type ClipboardPanelBackground = 'solid' | 'glass';
+
 export interface ClipboardPanelSettings {
   enabled: boolean;
+  background: ClipboardPanelBackground;
   historyEnabled: boolean;
   autoPaste: boolean;
   klipyApiKey: string;

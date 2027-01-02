@@ -17,6 +17,7 @@ import {
   ClipboardPanelController,
   getClipboardPanel,
   registerPanelMediaScheme,
+  sendToPanel,
   servePanelMedia,
   setClipboardPanel,
 } from './clipboard-panel/index.js';
@@ -158,6 +159,7 @@ function applySettingsPatch(raw: unknown): void {
     const panel = raw.clipboardPanel;
     const merged = {
       enabled: typeof panel.enabled === 'boolean' ? panel.enabled : current.enabled,
+      background: panel.background === 'glass' ? 'glass' : panel.background === 'solid' ? 'solid' : current.background,
       historyEnabled:
         typeof panel.historyEnabled === 'boolean' ? panel.historyEnabled : current.historyEnabled,
       autoPaste: typeof panel.autoPaste === 'boolean' ? panel.autoPaste : current.autoPaste,
@@ -183,6 +185,7 @@ function applySettingsPatch(raw: unknown): void {
 
   wm.broadcastContext();
   wm.broadcastSnapshot();
+  sendToPanel(IPC.settingsSnapshot, wm.settingsSnapshot());
   refreshTray();
 }
 
@@ -547,6 +550,8 @@ function registerIpc(): void {
   ipcMain.handle(IPC.panelKlipy, (_event, query: unknown) =>
     searchKlipy(typeof query === 'string' ? query : '', getSettings().clipboardPanel.klipyApiKey),
   );
+
+  ipcMain.handle(IPC.panelBackdrop, () => clipboardPanel?.backdrop() ?? null);
 }
 
 function startLoops(): void {
@@ -620,7 +625,11 @@ async function start(): Promise<void> {
   wm.watchDisplayChanges();
   if (wantsHidden) await waitForDisplayReady();
   await captureDesktopBackdrop();
-  startBackdropWatcher(() => wm.broadcast(IPC.backdropChanged, Date.now()));
+  startBackdropWatcher(() => {
+    const at = Date.now();
+    wm.broadcast(IPC.backdropChanged, at);
+    sendToPanel(IPC.backdropChanged, at);
+  });
 
   for (const id of WIDGET_IDS) {
     const state = getSettings().widgets[id];

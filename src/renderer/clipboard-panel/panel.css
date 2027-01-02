@@ -19,11 +19,48 @@ body[data-window="clipboard-panel"] {
   border: 1px solid var(--cp-border);
   border-radius: 16px;
   background: color-mix(in srgb, var(--cp-bg) 98%, transparent);
-  box-shadow:
-    0 20px 52px rgba(0, 0, 0, 0.46),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(24px) saturate(1.15);
   -webkit-backdrop-filter: blur(24px) saturate(1.15);
+}
+
+.cp-card[data-bg="glass"] {
+  --fg: #ffffff;
+  --muted: rgba(255, 255, 255, 0.82);
+  --faint: rgba(255, 255, 255, 0.52);
+  --cp-item-bg: rgba(255, 255, 255, 0.14);
+  --cp-control-bg: rgba(255, 255, 255, 0.12);
+  --cp-border: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 2px 14px rgba(0, 0, 0, 0.24);
+  background-color: transparent;
+  background-image:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.2) 0%,
+      rgba(255, 255, 255, 0.05) 26%,
+      rgba(255, 255, 255, 0) 56%
+    ),
+    linear-gradient(
+      180deg,
+      var(--glass-fill-strong, rgba(255, 255, 255, 0.14)) 0%,
+      var(--glass-fill, rgba(255, 255, 255, 0.1)) 100%
+    ),
+    linear-gradient(180deg, rgba(18, 19, 23, 0.55) 0%, rgba(18, 19, 23, 0.66) 100%),
+    var(--glass-backdrop-image, none);
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-top-color: rgba(255, 255, 255, 0.52);
+  border-left-color: rgba(255, 255, 255, 0.46);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 0 24px rgba(255, 255, 255, 0.14);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .cp-tabs {
@@ -82,6 +119,15 @@ body[data-window="clipboard-panel"] {
 
 .cp-close {
   width: 30px;
+}
+
+.cp-bg-toggle {
+  width: 30px;
+}
+
+.cp-bg-toggle[data-active="true"] {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .cp-body {

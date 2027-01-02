@@ -9,7 +9,7 @@ import {
 } from 'react';
 import type { ResizeEdge } from '../../shared/types';
 import { WIDGET_SHADOW_MARGIN } from '../../shared/config/common';
-import { renderGlassBackdrop } from '../lib/glass';
+import { glassFill, renderGlassBackdrop } from '../lib/glass';
 import { useWidgetContext } from '../state/WidgetProvider';
 
 interface WidgetFrameProps {
@@ -22,26 +22,6 @@ interface WidgetFrameProps {
 const INTERACTIVE = 'button, input, a, [data-no-drag]';
 
 const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'];
-
-const HEX = /^#[0-9a-f]{6}$/i;
-
-function glassFill(accent: string, opacityPercent: number, tintPercent: number) {
-  const hex = HEX.test(accent) ? accent : '#ffffff';
-  const ar = parseInt(hex.slice(1, 3), 16);
-  const ag = parseInt(hex.slice(3, 5), 16);
-  const ab = parseInt(hex.slice(5, 7), 16);
-  const tint = Math.min(1, Math.max(0, tintPercent / 100));
-  const mix = (channel: number) => Math.round(channel * tint + 255 * (1 - tint));
-  const r = mix(ar);
-  const g = mix(ag);
-  const b = mix(ab);
-  const alpha = Math.min(0.5, Math.max(0, opacityPercent / 100));
-  const strong = Math.min(0.55, alpha * 1.25 + 0.02);
-  return {
-    fill: `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`,
-    fillStrong: `rgba(${r}, ${g}, ${b}, ${strong.toFixed(3)})`,
-  };
-}
 
 function Gear() {
   return (

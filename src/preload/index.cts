@@ -92,6 +92,7 @@ const CHANNELS = {
   panelHistoryClear: 'panel:history-clear',
   panelHistoryPin: 'panel:history-pin',
   panelKlipy: 'panel:klipy',
+  panelBackdrop: 'panel:backdrop',
 } as const satisfies IpcChannels;
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
@@ -186,6 +187,8 @@ const api: WidgetApi = {
   onPanelRecents: (callback) => subscribe<PanelRecentItem[]>(CHANNELS.panelRecents, callback),
   searchKlipy: (query: string) =>
     ipcRenderer.invoke(CHANNELS.panelKlipy, query) as Promise<KlipySearchResult>,
+  getPanelBackdrop: () =>
+    ipcRenderer.invoke(CHANNELS.panelBackdrop) as Promise<GlassBackdrop | null>,
 };
 
 contextBridge.exposeInMainWorld('widgets', api);

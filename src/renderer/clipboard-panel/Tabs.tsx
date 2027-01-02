@@ -1,5 +1,5 @@
 import { useRef, type PointerEvent, type ReactNode } from 'react';
-import type { PanelTab } from '../../shared/clipboard-panel/types';
+import type { ClipboardPanelBackground, PanelTab } from '../../shared/clipboard-panel/types';
 
 export const PANEL_TABS: { id: PanelTab; label: string }[] = [
   { id: 'recent', label: 'Recent' },
@@ -66,12 +66,31 @@ function CloseIcon() {
   );
 }
 
+function SolidIcon() {
+  return (
+    <Svg>
+      <rect x="5" y="5" width="14" height="14" rx="2.6" fill="currentColor" stroke="none" />
+    </Svg>
+  );
+}
+
+function GlassIcon() {
+  return (
+    <Svg>
+      <rect x="5" y="5" width="14" height="14" rx="2.6" />
+      <path d="M8.6 15.4l6.8-6.8" />
+    </Svg>
+  );
+}
+
 interface TabsProps {
   tab: PanelTab;
   onChange(tab: PanelTab): void;
+  background: ClipboardPanelBackground;
+  onToggleBackground(): void;
 }
 
-export function Tabs({ tab, onChange }: TabsProps) {
+export function Tabs({ tab, onChange, background, onToggleBackground }: TabsProps) {
   const dragPointer = useRef<number | null>(null);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -121,6 +140,17 @@ export function Tabs({ tab, onChange }: TabsProps) {
       ))}
 
       <span className="cp-spacer" />
+
+      <button
+        type="button"
+        className="cp-tab cp-bg-toggle"
+        data-active={background === 'glass'}
+        aria-label={`Background: ${background === 'glass' ? 'Glass' : 'Solid'}`}
+        title={`Background: ${background === 'glass' ? 'Glass' : 'Solid'} — click to switch`}
+        onClick={onToggleBackground}
+      >
+        {background === 'glass' ? <GlassIcon /> : <SolidIcon />}
+      </button>
 
       <button
         type="button"

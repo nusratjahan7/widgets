@@ -3,6 +3,25 @@ import type { GlassBackdrop } from '../../shared/types';
 const BLUR_SATURATE = 1.7;
 const BLUR_BRIGHTNESS = 1.03;
 const MAX_BLUR = 40;
+const HEX = /^#[0-9a-f]{6}$/i;
+
+export function glassFill(accent: string, opacityPercent: number, tintPercent: number) {
+  const hex = HEX.test(accent) ? accent : '#ffffff';
+  const ar = parseInt(hex.slice(1, 3), 16);
+  const ag = parseInt(hex.slice(3, 5), 16);
+  const ab = parseInt(hex.slice(5, 7), 16);
+  const tint = Math.min(1, Math.max(0, tintPercent / 100));
+  const mix = (channel: number) => Math.round(channel * tint + 255 * (1 - tint));
+  const r = mix(ar);
+  const g = mix(ag);
+  const b = mix(ab);
+  const alpha = Math.min(0.5, Math.max(0, opacityPercent / 100));
+  const strong = Math.min(0.55, alpha * 1.25 + 0.02);
+  return {
+    fill: `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`,
+    fillStrong: `rgba(${r}, ${g}, ${b}, ${strong.toFixed(3)})`,
+  };
+}
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {

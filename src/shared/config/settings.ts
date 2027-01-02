@@ -15,6 +15,7 @@ import { defaultConfig, isHexColor, isRecord, sanitizeConfig } from './values.js
 
 export const CLIPBOARD_PANEL_DEFAULTS: ClipboardPanelSettings = {
   enabled: true,
+  background: 'solid',
   historyEnabled: true,
   autoPaste: true,
   klipyApiKey: '',
@@ -152,6 +153,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     },
     clipboardPanel: {
       enabled: clipboardPanel.enabled !== false,
+      background: clipboardPanel.background === 'glass' ? 'glass' : 'solid',
       historyEnabled: clipboardPanel.historyEnabled !== false,
       autoPaste: clipboardPanel.autoPaste !== false,
       klipyApiKey:
