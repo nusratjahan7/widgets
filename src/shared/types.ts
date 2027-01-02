@@ -167,6 +167,16 @@ export interface WidgetUpdateResult {
   snapshot: SettingsSnapshot;
 }
 
+export type UpdateState = 'idle' | 'checking' | 'available' | 'up-to-date' | 'error';
+
+export interface UpdateStatus {
+  state: UpdateState;
+  currentVersion: string;
+  latestVersion?: string;
+  url?: string;
+  error?: string;
+}
+
 export interface PhotoWidgetUpdate {
   id: string;
   config?: Partial<WidgetConfig>;
@@ -226,6 +236,10 @@ export interface WidgetApi {
   onBackdropChange(callback: () => void): () => void;
   openSettings(): Promise<void>;
   quitApp(): Promise<void>;
+  getUpdateStatus(): Promise<UpdateStatus>;
+  checkForUpdates(): Promise<UpdateStatus>;
+  onUpdateStatus(callback: (status: UpdateStatus) => void): () => void;
+  openUpdatePage(): Promise<void>;
 
   toggleClipboardPanel(): Promise<void>;
   hideClipboardPanel(): void;

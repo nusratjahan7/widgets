@@ -1,4 +1,5 @@
-import type { SettingsSnapshot } from '../../shared/types';
+import { useEffect, useState } from 'react';
+import type { SettingsSnapshot, UpdateStatus } from '../../shared/types';
 import type { SettingsController } from './useSettings';
 
 interface GeneralTabProps {
@@ -6,8 +7,35 @@ interface GeneralTabProps {
   controller: SettingsController;
 }
 
+function updateMessage(update: UpdateStatus | null): string {
+  if (!update || update.state === 'idle') return 'Checks GitHub Releases automatically.';
+  if (update.state === 'checking') return 'Checking for updates…';
+  if (update.state === 'available') {
+    return `Version ${update.latestVersion} is available — download it from GitHub.`;
+  }
+  if (update.state === 'up-to-date') return "You're on the latest version.";
+  return update.error ?? 'Could not check for updates.';
+}
+
 export function GeneralTab({ snapshot, controller }: GeneralTabProps) {
   const { autostart, locked, keepDockIcon } = snapshot.settings;
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    window.widgets
+      .getUpdateStatus()
+      .then((next) => {
+        if (alive) setUpdate(next);
+      })
+      .catch((error: unknown) => console.error('[update] status failed', error));
+
+    const off = window.widgets.onUpdateStatus(setUpdate);
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
 
   return (
     <>
@@ -85,6 +113,34 @@ export function GeneralTab({ snapshot, controller }: GeneralTabProps) {
             <button type="button" className="settings-btn" onClick={() => void window.widgets.reloadWidgets()}>
               Reload
             </button>
+          </div>
+        </div>
+
+        <div className="settings-field">
+          <div className="settings-field-head">
+            <div>
+              <span className="settings-label">Version {update?.currentVersion ?? '…'}</span>
+              <p className="settings-help">{updateMessage(update)}</p>
+            </div>
+            <div className="settings-field-actions">
+              {update?.state === 'available' ? (
+                <button
+                  type="button"
+                  className="settings-btn settings-btn-primary"
+                  onClick={() => void window.widgets.openUpdatePage()}
+                >
+                  Download v{update.latestVersion}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="settings-btn"
+                disabled={update?.state === 'checking'}
+                onClick={() => void window.widgets.checkForUpdates().then(setUpdate)}
+              >
+                {update?.state === 'checking' ? 'Checking…' : 'Check for updates'}
+              </button>
+            </div>
           </div>
         </div>
 

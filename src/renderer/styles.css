@@ -1269,6 +1269,13 @@
     gap: 12px;
   }
 
+  .settings-field-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
   .settings-label {
     font-size: 13px;
     font-weight: 500;

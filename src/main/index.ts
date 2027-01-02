@@ -56,6 +56,12 @@ import {
 } from './photo/instances.js';
 import { initTheme, setAccent, setThemeMode } from './theme.js';
 import { createTray, destroyTray, refreshTray } from './tray.js';
+import {
+  checkForUpdates,
+  getUpdateStatus,
+  openUpdatePage,
+  startUpdateChecker,
+} from './updateChecker.js';
 import { ensureWeatherDefaults, getWeather, setWeatherCity } from './weather.js';
 import * as wm from './windowManager.js';
 
@@ -280,6 +286,10 @@ function registerIpc(): void {
   ipcMain.handle(IPC.settingsOpen, () => openSettings());
 
   ipcMain.handle(IPC.appQuit, () => app.quit());
+
+  ipcMain.handle(IPC.updateStatusGet, () => getUpdateStatus());
+  ipcMain.handle(IPC.updateCheck, () => checkForUpdates());
+  ipcMain.handle(IPC.updateOpen, () => openUpdatePage());
 
   ipcMain.handle(IPC.widgetToggle, (_event, payload: unknown) => {
     if (!isRecord(payload) || !isWidgetId(payload.id) || typeof payload.enabled !== 'boolean') {
@@ -629,6 +639,10 @@ async function start(): Promise<void> {
   applyDockIcon(getSettings().keepDockIcon);
   startLoops();
   startReminderScheduler();
+  startUpdateChecker((next) => {
+    wm.broadcast(IPC.updateStatus, next);
+    refreshTray();
+  });
 
   clipboardPanel = new ClipboardPanelController(getSettings().clipboardPanel);
   setClipboardPanel(clipboardPanel);
