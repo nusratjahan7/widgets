@@ -30,12 +30,12 @@ export const GLASS_LIMITS = {
 export const DEFAULT_GLASS = { blur: 24, opacity: 12, tint: 0 } as const;
 
 /**
- * Transparent padding around each widget card. Managed windows cannot extend
- * past the work area, so a non-zero margin shows up as a dead gap between a
- * widget and the screen edges; keep it at 0 so widgets sit flush against the
- * work area.
+ * Transparent padding around each widget card so the outer drop shadow can
+ * render. It is applied per side and shrinks to 0 where the card touches the
+ * work-area edge, so widgets stay flush against every edge while keeping the
+ * shadow everywhere else.
  */
-export const WIDGET_SHADOW_MARGIN = 0;
+export const WIDGET_SHADOW_MARGIN = 28;
 
 export const SIZE_SCALES: Record<Exclude<SizePreset, 'custom'>, number> = {
   small: 0.85,

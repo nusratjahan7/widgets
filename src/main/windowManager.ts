@@ -19,6 +19,7 @@ import type {
   SettingsSnapshot,
   WidgetBounds,
   WidgetContext,
+  WidgetPadding,
   WidgetState,
 } from '../shared/types.js';
 import {
@@ -54,6 +55,13 @@ const RENDERER_PATH = path.join(RENDERER_DIR, 'widget.html');
 
 const windows = new Map<string, BrowserWindow>();
 const dirtyWindows = new Set<string>();
+const windowPadding = new Map<string, WidgetPadding>();
+const FULL_PADDING: WidgetPadding = {
+  left: WIDGET_SHADOW_MARGIN,
+  top: WIDGET_SHADOW_MARGIN,
+  right: WIDGET_SHADOW_MARGIN,
+  bottom: WIDGET_SHADOW_MARGIN,
+};
 
 export function getWidgetWindow(id: string): BrowserWindow | undefined {
   return windows.get(id);
@@ -161,23 +169,69 @@ function clampToDisplay(bounds: WidgetBounds): WidgetBounds {
   return { x, y, width, height };
 }
 
-/** Window geometry includes a transparent margin for the outer drop shadow. */
-function toWindowBounds(bounds: WidgetBounds): WidgetBounds {
+/**
+ * Shadow padding available around a card before it reaches the work-area edge.
+ * Managed windows cannot extend past the work area, so the padding shrinks to
+ * 0 on any side where the card touches the edge and the visible card stays
+ * flush instead of leaving a dead gap.
+ */
+function paddingFor(bounds: WidgetBounds): WidgetPadding {
+  const area = screen.getDisplayMatching(bounds).workArea;
   return {
-    x: bounds.x - WIDGET_SHADOW_MARGIN,
-    y: bounds.y - WIDGET_SHADOW_MARGIN,
-    width: bounds.width + WIDGET_SHADOW_MARGIN * 2,
-    height: bounds.height + WIDGET_SHADOW_MARGIN * 2,
+    left: Math.min(WIDGET_SHADOW_MARGIN, Math.max(0, bounds.x - area.x)),
+    top: Math.min(WIDGET_SHADOW_MARGIN, Math.max(0, bounds.y - area.y)),
+    right: Math.min(
+      WIDGET_SHADOW_MARGIN,
+      Math.max(0, area.x + area.width - (bounds.x + bounds.width)),
+    ),
+    bottom: Math.min(
+      WIDGET_SHADOW_MARGIN,
+      Math.max(0, area.y + area.height - (bounds.y + bounds.height)),
+    ),
   };
 }
 
-function toWidgetBounds(bounds: WidgetBounds): WidgetBounds {
+function windowBoundsFor(bounds: WidgetBounds, padding: WidgetPadding): WidgetBounds {
   return {
-    x: bounds.x + WIDGET_SHADOW_MARGIN,
-    y: bounds.y + WIDGET_SHADOW_MARGIN,
-    width: Math.max(1, bounds.width - WIDGET_SHADOW_MARGIN * 2),
-    height: Math.max(1, bounds.height - WIDGET_SHADOW_MARGIN * 2),
+    x: bounds.x - padding.left,
+    y: bounds.y - padding.top,
+    width: bounds.width + padding.left + padding.right,
+    height: bounds.height + padding.top + padding.bottom,
   };
+}
+
+function samePadding(a: WidgetPadding | undefined, b: WidgetPadding): boolean {
+  return (
+    !!a && a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom
+  );
+}
+
+export function framePadding(id: string | null): WidgetPadding {
+  return (id ? windowPadding.get(id) : undefined) ?? FULL_PADDING;
+}
+
+/** Visible card bounds (window bounds minus its shadow padding). */
+function cardBoundsFor(id: string, win: BrowserWindow): WidgetBounds {
+  const bounds = win.getBounds();
+  const padding = windowPadding.get(id) ?? FULL_PADDING;
+  return {
+    x: bounds.x + padding.left,
+    y: bounds.y + padding.top,
+    width: Math.max(1, bounds.width - padding.left - padding.right),
+    height: Math.max(1, bounds.height - padding.top - padding.bottom),
+  };
+}
+
+/** Positions the window around the card and keeps the renderer's padding in sync. */
+function setCardBounds(id: string, win: BrowserWindow, bounds: WidgetBounds): void {
+  if (win.isDestroyed()) return;
+  const padding = paddingFor(bounds);
+  const previous = windowPadding.get(id);
+  windowPadding.set(id, padding);
+  win.setBounds(windowBoundsFor(bounds, padding));
+  if (!samePadding(previous, padding)) {
+    win.webContents.send(IPC.framePadding, padding);
+  }
 }
 
 let spawnCursor: { x: number; y: number } | null = null;
@@ -241,11 +295,13 @@ export function createWidget(id: string): BrowserWindow {
   const config = saved?.config ?? defaultConfig(definition.config);
   const bounds = clampToDisplay(saved ?? nextSpawnBounds(definition));
   const locked = getSettings().locked || config.locked === true;
+  const padding = paddingFor(bounds);
+  windowPadding.set(id, padding);
 
   const win = new BrowserWindow({
-    ...toWindowBounds(bounds),
-    minWidth: definition.minWidth + WIDGET_SHADOW_MARGIN * 2,
-    minHeight: definition.minHeight + WIDGET_SHADOW_MARGIN * 2,
+    ...windowBoundsFor(bounds, padding),
+    minWidth: definition.minWidth,
+    minHeight: definition.minHeight,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -292,7 +348,7 @@ export function createWidget(id: string): BrowserWindow {
 
   const persist = debounce(() => {
     if (win.isDestroyed() || !dirtyWindows.has(id)) return;
-    patchStateForKey(id, toWidgetBounds(win.getBounds()));
+    patchStateForKey(id, cardBoundsFor(id, win));
     dirtyWindows.delete(id);
   }, 250);
 
@@ -312,12 +368,13 @@ export function createWidget(id: string): BrowserWindow {
   win.on('resized', handleGeometry);
   win.on('close', () => {
     if (win.isDestroyed() || !dirtyWindows.has(id)) return;
-    patchStateForKey(id, toWidgetBounds(win.getBounds()));
+    patchStateForKey(id, cardBoundsFor(id, win));
     dirtyWindows.delete(id);
   });
   win.on('closed', () => {
     persist.cancel();
     dirtyWindows.delete(id);
+    windowPadding.delete(id);
     windows.delete(id);
   });
 
@@ -333,14 +390,14 @@ export function createWidget(id: string): BrowserWindow {
     const state = stateForKey(id);
     if (state) {
       const target = clampToDisplay(state);
-      const current = toWidgetBounds(win.getBounds());
+      const current = cardBoundsFor(id, win);
       if (
         current.x !== target.x ||
         current.y !== target.y ||
         current.width !== target.width ||
         current.height !== target.height
       ) {
-        win.setBounds(toWindowBounds(target));
+        setCardBounds(id, win, target);
       }
     }
 
@@ -370,16 +427,18 @@ export function reclampAll(): void {
     if (!state) continue;
 
     const target = clampToDisplay(state);
-    const current = toWidgetBounds(win.getBounds());
-    if (
+    const current = cardBoundsFor(id, win);
+    const moved =
       target.x !== current.x ||
       target.y !== current.y ||
       target.width !== current.width ||
-      target.height !== current.height
-    ) {
-      win.setBounds(toWindowBounds(target));
-      patchStateForKey(id, target);
-      reapplyDesktopProps(win, id);
+      target.height !== current.height;
+    if (moved || !samePadding(windowPadding.get(id), paddingFor(target))) {
+      setCardBounds(id, win, target);
+      if (moved) {
+        patchStateForKey(id, target);
+        reapplyDesktopProps(win, id);
+      }
     }
   }
 }
@@ -408,7 +467,7 @@ export function watchDisplayChanges(): void {
 export function flushWidgetState(): void {
   for (const [id, win] of windows) {
     if (win.isDestroyed() || !dirtyWindows.has(id)) continue;
-    patchStateForKey(id, toWidgetBounds(win.getBounds()));
+    patchStateForKey(id, cardBoundsFor(id, win));
     dirtyWindows.delete(id);
   }
 }
@@ -506,14 +565,14 @@ export function applyWidgetSize(id: string, preset: SizePreset, custom?: { width
 
   const win = windows.get(id);
   if (win && !win.isDestroyed()) {
-    const [windowX, windowY] = win.getPosition();
+    const current = cardBoundsFor(id, win);
     const bounds = clampToDisplay({
-      x: windowX + WIDGET_SHADOW_MARGIN,
-      y: windowY + WIDGET_SHADOW_MARGIN,
+      x: current.x,
+      y: current.y,
       width: dims.width,
       height: dims.height,
     });
-    win.setBounds(toWindowBounds(bounds));
+    setCardBounds(id, win, bounds);
     patchStateForKey(id, bounds);
     return;
   }
@@ -527,7 +586,7 @@ export function applyWidgetSize(id: string, preset: SizePreset, custom?: { width
 export function widgetBackdrop(id: string): GlassBackdrop | null {
   const win = windows.get(id);
   if (win && !win.isDestroyed()) {
-    return glassBackdropForBounds(toWidgetBounds(win.getBounds()));
+    return glassBackdropForBounds(cardBoundsFor(id, win));
   }
   const state = stateForKey(id);
   if (!state) return null;
@@ -550,14 +609,14 @@ export function resetWidgets(id?: WidgetId): void {
     const win = windows.get(widgetId);
 
     if (win && !win.isDestroyed()) {
-      const [windowX, windowY] = win.getPosition();
+      const current = cardBoundsFor(widgetId, win);
       const bounds = clampToDisplay({
-        x: windowX + WIDGET_SHADOW_MARGIN,
-        y: windowY + WIDGET_SHADOW_MARGIN,
+        x: current.x,
+        y: current.y,
         width: definition.width,
         height: definition.height,
       });
-      win.setBounds(toWindowBounds(bounds));
+      setCardBounds(widgetId, win, bounds);
       writeWidgetState(widgetId, { ...bounds, visible: true, config });
       win.setResizable(!getSettings().locked);
     } else {
@@ -587,14 +646,13 @@ export function beginDrag(id: string, screenX: number, screenY: number): void {
   const win = windows.get(id);
   if (!win || win.isDestroyed()) return;
 
-  const [windowX, windowY] = win.getPosition();
-  const current = toWidgetBounds(win.getBounds());
+  const current = cardBoundsFor(id, win);
   // Prefer the persisted size: the live bounds include the fractional-scale
   // inflation and would otherwise bake it in on every drag.
   const stored = stateForKey(id);
   drag = {
     id,
-    origin: { x: windowX + WIDGET_SHADOW_MARGIN, y: windowY + WIDGET_SHADOW_MARGIN },
+    origin: { x: current.x, y: current.y },
     start: { x: screenX, y: screenY },
     size: { width: stored?.width ?? current.width, height: stored?.height ?? current.height },
   };
@@ -607,15 +665,15 @@ export function updateDrag(id: string, screenX: number, screenY: number): void {
 
   // Fractional scaling makes a plain move inflate the window by a few pixels,
   // so pin the intended size while relocating it.
-  win.setBounds(
-    toWindowBounds(
-      clampToDisplay({
-        x: drag.origin.x + Math.round(screenX - drag.start.x),
-        y: drag.origin.y + Math.round(screenY - drag.start.y),
-        width: drag.size.width,
-        height: drag.size.height,
-      }),
-    ),
+  setCardBounds(
+    id,
+    win,
+    clampToDisplay({
+      x: drag.origin.x + Math.round(screenX - drag.start.x),
+      y: drag.origin.y + Math.round(screenY - drag.start.y),
+      width: drag.size.width,
+      height: drag.size.height,
+    }),
   );
 }
 
@@ -627,7 +685,7 @@ export function endDrag(): void {
   const win = windows.get(finished.id);
   if (!win || win.isDestroyed()) return;
 
-  const bounds = toWidgetBounds(win.getBounds());
+  const bounds = cardBoundsFor(finished.id, win);
   patchStateForKey(finished.id, {
     x: bounds.x,
     y: bounds.y,
@@ -658,12 +716,11 @@ export function beginResize(id: string, edge: string, screenX: number, screenY: 
   const config = configForKey(id);
   if (getSettings().locked || config.locked === true) return;
 
-  const [windowX, windowY] = win.getPosition();
   const stored = stateForKey(id);
-  const live = toWidgetBounds(win.getBounds());
+  const live = cardBoundsFor(id, win);
   const origin: WidgetBounds = {
-    x: windowX + WIDGET_SHADOW_MARGIN,
-    y: windowY + WIDGET_SHADOW_MARGIN,
+    x: live.x,
+    y: live.y,
     width: stored?.width ?? live.width,
     height: stored?.height ?? live.height,
   };
@@ -711,7 +768,7 @@ export function updateResize(screenX: number, screenY: number): void {
 
   const bounds = clampToDisplay({ x, y, width, height });
   state.last = bounds;
-  win.setBounds(toWindowBounds(bounds));
+  setCardBounds(state.id, win, bounds);
 }
 
 export function endResize(): void {
@@ -734,6 +791,7 @@ export function reloadAll(): void {
 export function destroyWidget(id: string): void {
   const win = windows.get(id);
   dirtyWindows.delete(id);
+  windowPadding.delete(id);
   if (win && !win.isDestroyed()) {
     win.destroy();
   }

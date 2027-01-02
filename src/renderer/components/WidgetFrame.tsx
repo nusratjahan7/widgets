@@ -7,10 +7,17 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
-import type { ResizeEdge } from '../../shared/types';
+import type { ResizeEdge, WidgetPadding } from '../../shared/types';
 import { WIDGET_SHADOW_MARGIN } from '../../shared/config/common';
 import { glassFill, renderGlassBackdrop } from '../lib/glass';
 import { useWidgetContext } from '../state/WidgetProvider';
+
+const FULL_PADDING: WidgetPadding = {
+  left: WIDGET_SHADOW_MARGIN,
+  top: WIDGET_SHADOW_MARGIN,
+  right: WIDGET_SHADOW_MARGIN,
+  bottom: WIDGET_SHADOW_MARGIN,
+};
 
 interface WidgetFrameProps {
   children: ReactNode;
@@ -50,6 +57,24 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
   const backdropRun = useRef(0);
   const dragBackdropTimer = useRef<number | null>(null);
   const [backdrop, setBackdrop] = useState<string | null>(null);
+  const [framePadding, setFramePadding] = useState<WidgetPadding>(FULL_PADDING);
+  const padding = preview ? FULL_PADDING : framePadding;
+
+  useEffect(() => {
+    if (preview) return;
+    let alive = true;
+    window.widgets
+      .getFramePadding()
+      .then((next) => {
+        if (alive) setFramePadding(next);
+      })
+      .catch(() => {});
+    const off = window.widgets.onFramePadding((next) => setFramePadding(next));
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [preview]);
 
   const config = context.config;
   const accent = typeof config.accent === 'string' && config.accent !== 'auto' ? config.accent : null;
@@ -87,8 +112,8 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
         }
         const next = await renderGlassBackdrop(
           crop,
-          previewWidth ?? Math.max(1, window.innerWidth - WIDGET_SHADOW_MARGIN * 2),
-          previewHeight ?? Math.max(1, window.innerHeight - WIDGET_SHADOW_MARGIN * 2),
+          previewWidth ?? Math.max(1, window.innerWidth - padding.left - padding.right),
+          previewHeight ?? Math.max(1, window.innerHeight - padding.top - padding.bottom),
           blur,
         );
         if (backdropRun.current === run) setBackdrop(next);
@@ -96,7 +121,18 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
       .catch(() => {
         if (backdropRun.current === run) setBackdrop(null);
       });
-  }, [background, blur, preview, previewWidth, previewHeight, context.id]);
+  }, [
+    background,
+    blur,
+    preview,
+    previewWidth,
+    previewHeight,
+    context.id,
+    padding.left,
+    padding.top,
+    padding.right,
+    padding.bottom,
+  ]);
 
   useEffect(() => {
     refreshBackdrop();
@@ -217,7 +253,9 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
   return (
     <div
       className="widget-shell"
-      style={{ padding: WIDGET_SHADOW_MARGIN }}
+      style={{
+        padding: `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`,
+      }}
       onPointerDown={preview ? undefined : onPointerDown}
       onPointerMove={preview ? undefined : onPointerMove}
       onPointerUp={preview ? undefined : onPointerEnd}

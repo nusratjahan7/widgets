@@ -216,7 +216,7 @@ src/
     styles.css     theme tokens + component styles (Tailwind v4)
 ```
 
-Each widget is its own `BrowserWindow` created from the registry in `src/shared/widgets.ts`. Bounds are stored per widget and clamped into the nearest display's work area (screen minus panels/dock) on launch and on display changes, so widgets can sit flush against any work-area edge without ever going off-screen. Widget windows have no transparent padding around the card, so the window bounds and the visible widget bounds are identical.
+Each widget is its own `BrowserWindow` created from the registry in `src/shared/widgets.ts`. Bounds are stored per widget and clamped into the nearest display's work area (screen minus panels/dock) on launch and on display changes, so widgets can sit flush against any work-area edge without ever going off-screen. The window is expanded around the visible card by up to 28px of transparent padding for the outer shadow; that padding shrinks per side to 0 where the card reaches the work-area edge, so the card stays flush and the shadow space never becomes a dead gap.
 
 ### Adding a widget
 

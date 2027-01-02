@@ -15,6 +15,7 @@ import type {
   WeatherSnapshot,
   WidgetApi,
   WidgetContext,
+  WidgetPadding,
   WidgetUpdate,
   WidgetUpdateResult,
 } from '../shared/types.js';
@@ -68,6 +69,8 @@ const CHANNELS = {
   widgetReload: 'widget:reload',
   widgetBackdrop: 'widget:backdrop',
   backdropChanged: 'widget:backdrop-changed',
+  framePadding: 'widget:frame-padding',
+  framePaddingGet: 'widget:frame-padding-get',
   photoAdd: 'photo:add',
   photoDuplicate: 'photo:duplicate',
   photoRemove: 'photo:remove',
@@ -155,6 +158,8 @@ const api: WidgetApi = {
   getWidgetBackdrop: (id?: string) =>
     ipcRenderer.invoke(CHANNELS.widgetBackdrop, id) as Promise<GlassBackdrop | null>,
   onBackdropChange: (callback) => subscribe<number>(CHANNELS.backdropChanged, () => callback()),
+  getFramePadding: () => ipcRenderer.invoke(CHANNELS.framePaddingGet) as Promise<WidgetPadding>,
+  onFramePadding: (callback) => subscribe<WidgetPadding>(CHANNELS.framePadding, callback),
   openSettings: () => ipcRenderer.invoke(CHANNELS.settingsOpen) as Promise<void>,
   quitApp: () => ipcRenderer.invoke(CHANNELS.appQuit) as Promise<void>,
   getUpdateStatus: () => ipcRenderer.invoke(CHANNELS.updateStatusGet) as Promise<UpdateStatus>,

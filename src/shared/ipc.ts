@@ -36,6 +36,8 @@ export const IPC = {
   widgetReload: 'widget:reload',
   widgetBackdrop: 'widget:backdrop',
   backdropChanged: 'widget:backdrop-changed',
+  framePadding: 'widget:frame-padding',
+  framePaddingGet: 'widget:frame-padding-get',
   photoAdd: 'photo:add',
   photoDuplicate: 'photo:duplicate',
   photoRemove: 'photo:remove',

@@ -199,6 +199,11 @@ function registerIpc(): void {
     return wm.buildContext(id);
   });
 
+  ipcMain.handle(IPC.framePaddingGet, (event) => {
+    const id = wm.widgetIdForWebContents(event.sender);
+    return wm.framePadding(id);
+  });
+
   ipcMain.handle(IPC.statsGet, () => sampleSystemStats());
 
   ipcMain.handle(IPC.weatherGet, () => getWeather());

@@ -35,6 +35,14 @@ export interface WidgetBounds {
   height: number;
 }
 
+/** Transparent shadow space around the visible card, per side. */
+export interface WidgetPadding {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface GlassSettings {
   /** Backdrop blur radius in CSS pixels. */
   blur: number;
@@ -234,6 +242,8 @@ export interface WidgetApi {
   getPathForFile(file: File): string;
   getWidgetBackdrop(id?: string): Promise<GlassBackdrop | null>;
   onBackdropChange(callback: () => void): () => void;
+  getFramePadding(): Promise<WidgetPadding>;
+  onFramePadding(callback: (padding: WidgetPadding) => void): () => void;
   openSettings(): Promise<void>;
   quitApp(): Promise<void>;
   getUpdateStatus(): Promise<UpdateStatus>;
