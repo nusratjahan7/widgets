@@ -214,50 +214,49 @@ export function WidgetFrame({ children, className = '', onActivate, style: extra
     }
   }
 
-  const card = (
+  return (
     <div
-      className={`card ${isGlass ? 'glass' : ''} ${className}`}
-      data-bg={background}
-      data-backdrop={backdrop ? 'true' : undefined}
-      style={style}
+      className="widget-shell"
+      style={{ padding: WIDGET_SHADOW_MARGIN }}
       onPointerDown={preview ? undefined : onPointerDown}
       onPointerMove={preview ? undefined : onPointerMove}
       onPointerUp={preview ? undefined : onPointerEnd}
       onPointerCancel={preview ? undefined : onPointerEnd}
     >
-      {!preview && (
-        <button
-          type="button"
-          className="widget-gear"
-          data-no-drag
-          title="Widget settings"
-          aria-label="Widget settings"
-          onClick={() => void window.widgets.openSettings()}
-        >
-          <Gear />
-        </button>
-      )}
-      {!preview &&
-        !context.locked &&
-        RESIZE_EDGES.map((edge) => (
-          <div
-            key={edge}
-            className="resize-handle"
-            data-edge={edge}
+      <div
+        className={`card ${isGlass ? 'glass' : ''} ${className}`}
+        data-bg={background}
+        data-backdrop={backdrop ? 'true' : undefined}
+        style={style}
+      >
+        {!preview && (
+          <button
+            type="button"
+            className="widget-gear"
             data-no-drag
-            onPointerDown={(event) => onResizeStart(event, edge)}
-            onPointerMove={onResizeMove}
-            onPointerUp={onResizeEnd}
-            onPointerCancel={onResizeEnd}
-          />
-        ))}
-      {children}
-    </div>
-  );
-
-  return (
-    <div className="widget-shell" style={{ padding: WIDGET_SHADOW_MARGIN }}>
-      {card}
+            title="Widget settings"
+            aria-label="Widget settings"
+            onClick={() => void window.widgets.openSettings()}
+          >
+            <Gear />
+          </button>
+        )}
+        {!preview &&
+          !context.locked &&
+          RESIZE_EDGES.map((edge) => (
+            <div
+              key={edge}
+              className="resize-handle"
+              data-edge={edge}
+              data-no-drag
+              onPointerDown={(event) => onResizeStart(event, edge)}
+              onPointerMove={onResizeMove}
+              onPointerUp={onResizeEnd}
+              onPointerCancel={onResizeEnd}
+            />
+          ))}
+        {children}
+      </div>
     </div>
   );
 }

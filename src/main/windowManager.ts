@@ -28,6 +28,7 @@ import {
   type WidgetId,
   type WidgetKind,
 } from '../shared/widgets.js';
+import { applyBelowLayer } from './belowLayer.js';
 import { debounce } from './debounce.js';
 import { glassBackdropForBounds, refreshDesktopBackdrop } from './desktopBackdrop.js';
 import { DEV_SERVER_URL, PRELOAD_PATH, RENDERER_DIR } from './paths.js';
@@ -47,7 +48,6 @@ import {
   writeWidgetState,
 } from './settings.js';
 
-const LINUX = process.platform === 'linux';
 const MAC = process.platform === 'darwin';
 const WINDOWS = process.platform === 'win32';
 const RENDERER_PATH = path.join(RENDERER_DIR, 'widget.html');
@@ -185,7 +185,7 @@ let spawnCursor: { x: number; y: number } | null = null;
 /** Packs newly opened widgets down the right edge, wrapping into a new column. */
 function nextSpawnBounds(definition: WidgetDefinition): WidgetBounds {
   const area = screen.getPrimaryDisplay().workArea;
-  const margin = 28;
+  const margin = 0;
   const gap = 16;
 
   if (!spawnCursor) spawnCursor = { x: area.x + area.width - margin, y: area.y + margin };
@@ -212,6 +212,7 @@ function nextSpawnBounds(definition: WidgetDefinition): WidgetBounds {
 function applyDesktopLayer(win: BrowserWindow): void {
   if (win.isDestroyed()) return;
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+  applyBelowLayer(win);
 }
 
 /**
@@ -258,7 +259,6 @@ export function createWidget(id: string): BrowserWindow {
     show: false,
     ...(MAC ? { vibrancy: 'under-window' as const, visualEffectState: 'active' as const } : {}),
     ...(WINDOWS ? { backgroundMaterial: 'acrylic' as const } : {}),
-    ...(LINUX ? { type: 'desktop' as const } : {}),
     webPreferences: {
       preload: PRELOAD_PATH,
       contextIsolation: true,

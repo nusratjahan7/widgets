@@ -2,7 +2,7 @@
 
 Frameless, transparent home-screen widgets that sit **on the desktop layer** — above the wallpaper, below every normal window. Built with Electron + Vite + React + Tailwind CSS (TypeScript).
 
-On Linux the widgets are real desktop windows (`_NET_WM_WINDOW_TYPE_DESKTOP`), so Cinnamon's Scale/Expo overviews and Alt+Tab leave them alone while they remain clickable, draggable, and resizable. They are **not** listed in the taskbar and stay visible on every workspace. Windows and macOS builds use regular frameless windows.
+On Linux the widgets are ordinary frameless windows pinned below every app window with the EWMH `_NET_WM_STATE_BELOW` hint (the same approach conky uses), so they stay above the wallpaper and above Nemo's desktop window while receiving pointer input for drag/resize. They are **not** listed in the taskbar and stay visible on every workspace. Windows and macOS builds use regular frameless windows.
 
 ## Features
 
@@ -70,7 +70,7 @@ chmod +x Widgets-1.8.0.AppImage
 
 If your distro lacks FUSE, run `./Widgets-1.8.0.AppImage --appimage-extract-and-run`.
 
-**Requirements:** Linux X11 (not Wayland) for the true desktop layer. No `wmctrl` or other helper is needed.
+**Requirements:** Linux X11 (not Wayland) for the true desktop layer, plus `wmctrl` (installed automatically by the `.deb`; for the AppImage run `sudo apt install wmctrl`). Widgets are clamped to the display's work area (screen minus panels/dock) and can sit flush against any edge.
 
 ### Windows
 
@@ -216,7 +216,7 @@ src/
     styles.css     theme tokens + component styles (Tailwind v4)
 ```
 
-Each widget is its own `BrowserWindow` created from the registry in `src/shared/widgets.ts`. Bounds are stored per widget and clamped into the nearest display's work area on launch.
+Each widget is its own `BrowserWindow` created from the registry in `src/shared/widgets.ts`. Bounds are stored per widget and clamped into the nearest display's work area (screen minus panels/dock) on launch and on display changes, so widgets can sit flush against any work-area edge without ever going off-screen. Widget windows have no transparent padding around the card, so the window bounds and the visible widget bounds are identical.
 
 ### Adding a widget
 
@@ -230,22 +230,25 @@ The Settings window, validation, live updates, tray entries, and previews work a
 
 ## How the desktop layer works
 
-On Linux, widget windows are created with `type: 'desktop'`, which sets `_NET_WM_WINDOW_TYPE_DESKTOP`. Muffin/Cinnamon then:
+On Linux, widget windows are ordinary frameless windows (`_NET_WM_WINDOW_TYPE_NORMAL`) pinned to the EWMH "below" layer via `wmctrl -b add,below,skip_taskbar`, plus `setVisibleOnAllWorkspaces(true)`. Muffin/Cinnamon then:
 
-- keeps them below normal windows,
-- excludes them from Scale/Expo and Alt+Tab,
-- keeps them off the taskbar (`skipTaskbar`), and
+- keeps them below every normal window while staying above Nemo's desktop window (so pointer events reach the widgets),
+- excludes them from Cinnamon's Overview/Expo and Alt+Tab via `_NET_WM_STATE_SKIP_TASKBAR` (Electron's own `skipTaskbar` flag is a no-op on Linux), and
 - shows them on every workspace via `setVisibleOnAllWorkspaces(true)`.
 
-Widgets remain fully interactive. **Dragging** streams pointer deltas over IPC (`widget:drag-*`) and repositions the window with `setBounds`. **Resizing** uses invisible edge/corner handles that stream `widget:resize-*` events; the main process computes new bounds from the chosen edge, enforces minimum sizes, clamps to the display, and persists them. Because `type: 'desktop'` windows are not resizable by the WM, this custom path is what makes resize work at all.
+Do not use `type: 'desktop'` (`_NET_WM_WINDOW_TYPE_DESKTOP`) here: Nemo's desktop window has that same type and Muffin restacks it above the widgets, leaving the widgets visible but unable to receive clicks or drags. `wmctrl` is a package dependency; for local runs install it (`sudo apt install wmctrl`).
+
+This layer relies on X11 (`XDG_SESSION_TYPE=x11`). Wayland compositors do not let clients position windows freely or pin them below other windows, so on Wayland the app only tries to stay usable and logs a warning; run an X11 session for the full desktop behavior. The `below` state and window clamping use the display's work area, which is re-applied when monitors, resolution, scaling, or the dock/panel layout change.
+
+Widgets remain fully interactive. **Dragging** streams pointer deltas over IPC (`widget:drag-*`) and repositions the window with `setBounds`. **Resizing** uses invisible edge/corner handles that stream `widget:resize-*` events; the main process computes new bounds from the chosen edge, enforces minimum sizes, clamps to the display, and persists them. Because the windows are pinned below the stack and frameless, this custom path is what makes resize work at all.
 
 Verify with:
 
 ```bash
-xprop -id <window> _NET_WM_WINDOW_TYPE    # _NET_WM_WINDOW_TYPE_DESKTOP
+xprop -id <window> _NET_WM_STATE    # includes _NET_WM_STATE_BELOW
 ```
 
-The Settings window is a normal window (`_NET_WM_WINDOW_TYPE_NORMAL`, `skipTaskbar: false`), so it appears in the dock and Scale as usual. Text entry lives in normal popover windows (weather location, reminder editor) because desktop-layer windows cannot take keyboard focus on Cinnamon.
+The Settings window is a normal window (`_NET_WM_WINDOW_TYPE_NORMAL`, `skipTaskbar: false`), so it appears in the dock and Scale as usual. Text entry lives in separate popover windows (weather location, reminder editor) so keystrokes go to a dedicated input surface.
 
 ## Settings and data
 
